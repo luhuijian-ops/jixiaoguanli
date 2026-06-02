@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Spring Boot" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="performance-backend" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.hr.performance.PerformanceApplication" />
+    <option name="WORKING_DIRECTORY" value="file://$PROJECT_DIR$/backend-springboot" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
