@@ -21,6 +21,3 @@ spring:
 jwt:
   secret: hr-performance-secret-key-2024-spring-boot-version
   expiration: 604800000
-
-cors:
-  allowed-origins: "*"

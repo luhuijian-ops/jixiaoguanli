@@ -52,6 +52,9 @@ public class Employee {
     @OneToMany(mappedBy = "manager")
     private List<Employee> subordinates;
 
+    @OneToOne(mappedBy = "manager")
+    private Department managedDepartment;
+
     @OneToMany(mappedBy = "employee")
     private List<PerformanceGoal> goals;
 

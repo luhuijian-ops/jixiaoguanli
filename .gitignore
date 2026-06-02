@@ -1,1 +1,40 @@
+# 旧版残留目录
 backend/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Vue / Vite
+dist/
+dist-ssr/
+*.local
+
+# Spring Boot / Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# IDEA 用户特定文件（共享配置保留）
+.idea/shelf/
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/dictionaries/
+.idea/httpRequests/
+.idea/dataSources/
+.idea/dataSources.local.xml
+
+# 日志
+*.log
+
+# 环境变量文件
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
