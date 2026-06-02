@@ -114,8 +114,99 @@ async function main() {
     },
   })
 
-  console.log('✅ Seed completed')
-  console.log({ admin: admin.email, hr: hr.email, cycle: cycle.name })
+  // Get all employees for seeding goals and evaluations
+  const allEmployees = await prisma.employee.findMany({ include: { user: true } })
+
+  // Create performance goals for each employee
+  const goalTemplates = [
+    { title: '完成核心模块开发', weight: 40 },
+    { title: '代码质量与review', weight: 20 },
+    { title: '团队协作与知识分享', weight: 20 },
+    { title: '技术创新与优化', weight: 20 },
+  ]
+
+  for (const emp of allEmployees) {
+    for (const tmpl of goalTemplates) {
+      await prisma.performanceGoal.create({
+        data: {
+          cycleId: cycle.id,
+          employeeId: emp.id,
+          title: tmpl.title,
+          description: `${tmpl.title} - ${emp.user.name}`,
+          weight: tmpl.weight,
+          targetValue: '100%',
+          actualValue: `${80 + Math.floor(Math.random() * 20)}%`,
+          selfScore: 70 + Math.floor(Math.random() * 25),
+          managerScore: 75 + Math.floor(Math.random() * 20),
+          status: 'ACTIVE',
+        },
+      })
+    }
+  }
+
+  // Create evaluations (self + superior for each employee)
+  for (const emp of allEmployees) {
+    // Self evaluation
+    await prisma.evaluation.create({
+      data: {
+        evaluateeId: emp.id,
+        evaluatorId: emp.userId,
+        cycleId: cycle.id,
+        type: 'SELF',
+        score: 78 + Math.floor(Math.random() * 15),
+        comment: '本季度工作完成情况良好',
+        strengths: '技术能力强，学习意愿高',
+        improvements: '需加强文档编写',
+      },
+    })
+
+    // Superior evaluation (if has manager)
+    if (emp.managerId) {
+      await prisma.evaluation.create({
+        data: {
+          evaluateeId: emp.id,
+          evaluatorId: (await prisma.employee.findUnique({ where: { id: emp.managerId } }))?.userId ?? hr.id,
+          cycleId: cycle.id,
+          type: 'SUPERIOR',
+          score: 75 + Math.floor(Math.random() * 20),
+          comment: '整体表现符合预期',
+          strengths: '执行力强，责任心高',
+          improvements: '可进一步提升主动性',
+        },
+      })
+    }
+  }
+
+  // Create performance results
+  for (const emp of allEmployees) {
+    const empGoals = await prisma.performanceGoal.findMany({ where: { employeeId: emp.id, cycleId: cycle.id } })
+    const selfAvg = empGoals.filter(g => g.selfScore != null).reduce((s, g) => s + g.selfScore! * g.weight / 100, 0)
+    const mgrAvg = empGoals.filter(g => g.managerScore != null).reduce((s, g) => s + g.managerScore! * g.weight / 100, 0)
+    const totalScore = Math.round((selfAvg * 0.3 + mgrAvg * 0.5 + (78 + Math.random() * 15) * 0.2) * 100) / 100
+    const grade = totalScore >= 90 ? 'A' : totalScore >= 80 ? 'B' : totalScore >= 70 ? 'C' : totalScore >= 60 ? 'D' : 'E'
+
+    await prisma.performanceResult.create({
+      data: {
+        employeeId: emp.id,
+        cycleId: cycle.id,
+        totalScore,
+        selfScore: selfAvg,
+        superiorScore: mgrAvg,
+        grade,
+        feedback: `本季度综合评分${totalScore}，等级${grade}。继续保持优势，针对不足制定改进计划。`,
+        status: 'COMPLETED',
+      },
+    })
+  }
+
+  console.log('✅ Seed completed with demo data')
+  console.log({
+    admin: admin.email,
+    hr: hr.email,
+    cycle: cycle.name,
+    employees: allEmployees.length,
+    goalsPerEmployee: goalTemplates.length,
+  })
 }
 
 main()
