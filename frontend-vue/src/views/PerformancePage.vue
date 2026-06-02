@@ -23,16 +23,46 @@
             <el-option v-for="c in cycles" :key="c.id" :label="c.name" :value="c.id" />
           </el-select>
           <el-button type="primary" @click="goalDialog = true">添加目标</el-button>
+          <el-button @click="fetchRiskGoals">查看风险预警</el-button>
         </div>
         <el-table :data="goals" stripe>
-          <el-table-column prop="title" label="目标" width="200" />
+          <el-table-column prop="title" label="目标" width="180" />
           <el-table-column label="员工" width="100"><template #default="{row}">{{ row.employee?.user?.name }}</template></el-table-column>
           <el-table-column prop="weight" label="权重" width="80" />
+          <el-table-column label="进展" width="120"
+            ><template #default="{row}">
+              <el-progress :percentage="row.progress || 0" :status="row.progress >= 80 ? 'success' : row.progress >= 50 ? '' : 'exception'" />
+            </template></el-table-column
+          >
           <el-table-column prop="selfScore" label="自评分" width="80" />
           <el-table-column prop="managerScore" label="上级评分" width="80" />
+          <el-table-column label="操作" width="120"
+            ><template #default="{row}">
+              <el-button link type="primary" @click="openProgressDialog(row)">更新进展</el-button>
+            </template></el-table-column
+          >
+        </el-table>
+      </el-tab-pane>
+      <el-tab-pane label="风险预警" name="risks">
+        <el-table :data="riskGoals" stripe>
+          <el-table-column prop="goal.title" label="目标" width="180" />
+          <el-table-column label="员工" width="100"><template #default="{row}">{{ row.goal?.employee?.user?.name }}</template></el-table-column>
+          <el-table-column prop="expectedProgress" label="预期进度" width="100" />
+          <el-table-column prop="actualProgress" label="实际进度" width="100" />
+          <el-table-column prop="gap" label="差距" width="100"
+            ><template #default="{row}"><el-tag type="danger">{{ row.gap }}%</el-tag></template></el-table-column
+          >
         </el-table>
       </el-tab-pane>
     </el-tabs>
+
+    <el-dialog title="更新目标进展" v-model="progressDialog" width="400">
+      <el-form :model="progressForm">
+        <el-form-item label="完成进度(%)"><el-slider v-model="progressForm.progress" :max="100" show-stops /></el-form-item>
+        <el-form-item label="实际值"><el-input v-model="progressForm.actualValue" /></el-form-item>
+      </el-form>
+      <template #footer><el-button @click="progressDialog = false">取消</el-button><el-button type="primary" @click="submitProgress">确定</el-button></template>
+    </el-dialog>
 
     <el-dialog title="新建考核周期" v-model="cycleDialog" width="600">
       <el-form :model="cycleForm">
@@ -66,11 +96,14 @@ import api from '../api/request'
 const activeTab = ref('cycles')
 const cycles = ref<any[]>([])
 const goals = ref<any[]>([])
+const riskGoals = ref<any[]>([])
 const selectedCycle = ref<number | undefined>()
 const cycleDialog = ref(false)
 const goalDialog = ref(false)
+const progressDialog = ref(false)
 const cycleForm = ref<any>({})
 const goalForm = ref<any>({})
+const progressForm = ref<any>({})
 
 async function fetchCycles() { const res: any = await api.get('/cycles'); cycles.value = res.data }
 async function fetchGoals() {
@@ -78,8 +111,25 @@ async function fetchGoals() {
   const res: any = await api.get('/goals', { params })
   goals.value = res.data
 }
+async function fetchRiskGoals() {
+  const res: any = await api.get('/goals/risks', { params: selectedCycle.value ? { cycleId: selectedCycle.value } : {} })
+  riskGoals.value = res.data
+  activeTab.value = 'risks'
+}
 onMounted(() => { fetchCycles(); fetchGoals() })
 watch(selectedCycle, fetchGoals)
+
+function openProgressDialog(row: any) {
+  progressForm.value = { id: row.id, progress: row.progress || 0, actualValue: row.actualValue || '' }
+  progressDialog.value = true
+}
+
+async function submitProgress() {
+  await api.patch(`/goals/${progressForm.value.id}/progress`, { progress: progressForm.value.progress, actualValue: progressForm.value.actualValue })
+  ElMessage.success('进展更新成功')
+  progressDialog.value = false
+  fetchGoals()
+}
 
 async function submitCycle() {
   const fmt = (d: any) => d ? new Date(d).toISOString().slice(0,10) : ''

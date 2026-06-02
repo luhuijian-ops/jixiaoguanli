@@ -7,6 +7,11 @@ import EmployeeList from '../views/EmployeeList.vue'
 import PerformancePage from '../views/PerformancePage.vue'
 import EvaluationPage from '../views/EvaluationPage.vue'
 import ReportPage from '../views/ReportPage.vue'
+import KpiTemplateList from '../views/KpiTemplateList.vue'
+import GoalChangePage from '../views/GoalChangePage.vue'
+import EvaluationMatrixPage from '../views/EvaluationMatrixPage.vue'
+import AppealPage from '../views/AppealPage.vue'
+import NotificationCenter from '../views/NotificationCenter.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -20,6 +25,11 @@ const routes = [
       { path: 'performance', component: PerformancePage },
       { path: 'evaluation', component: EvaluationPage },
       { path: 'reports', component: ReportPage },
+      { path: 'kpi-templates', component: KpiTemplateList },
+      { path: 'goal-changes', component: GoalChangePage },
+      { path: 'evaluation-matrices', component: EvaluationMatrixPage },
+      { path: 'appeals', component: AppealPage },
+      { path: 'notifications', component: NotificationCenter },
     ],
   },
 ]

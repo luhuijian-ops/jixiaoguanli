@@ -39,6 +39,12 @@ public class PerformanceGoal {
     @Column(name = "managerScore")
     private Double managerScore;
 
+    @Column(name = "parentGoalId")
+    private Integer parentGoalId;
+
+    @Column(name = "progress")
+    private Integer progress = 0;
+
     @Column(nullable = false, length = 20)
     private String status = "DRAFT";
 

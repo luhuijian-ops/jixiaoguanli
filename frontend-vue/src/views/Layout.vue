@@ -5,9 +5,20 @@
       <el-menu :default-active="route.path" router>
         <el-menu-item index="/dashboard"><el-icon><Odometer /></el-icon>仪表盘</el-menu-item>
         <el-menu-item index="/employees"><el-icon><User /></el-icon>员工管理</el-menu-item>
-        <el-menu-item index="/performance"><el-icon><Trophy /></el-icon>绩效考核</el-menu-item>
-        <el-menu-item index="/evaluation"><el-icon><EditPen /></el-icon>绩效评价</el-menu-item>
+        <el-sub-menu index="/performance">
+          <template #title><el-icon><Trophy /></el-icon>绩效考核</template>
+          <el-menu-item index="/performance">周期与目标</el-menu-item>
+          <el-menu-item index="/kpi-templates">指标库</el-menu-item>
+          <el-menu-item index="/goal-changes">目标变更</el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu index="/evaluation">
+          <template #title><el-icon><EditPen /></el-icon>绩效评价</template>
+          <el-menu-item index="/evaluation">评价记录</el-menu-item>
+          <el-menu-item index="/evaluation-matrices">评价关系</el-menu-item>
+        </el-sub-menu>
+        <el-menu-item index="/appeals"><el-icon><Warning /></el-icon>绩效申诉</el-menu-item>
         <el-menu-item index="/reports"><el-icon><TrendCharts /></el-icon>报表统计</el-menu-item>
+        <el-menu-item index="/notifications"><el-icon><Bell /></el-icon>消息通知</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
