@@ -1,0 +1,26 @@
+server:
+  port: 3001
+
+spring:
+  application:
+    name: performance-backend
+  datasource:
+    url: jdbc:mysql://localhost:3306/hr_performance?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 12345678
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+
+jwt:
+  secret: hr-performance-secret-key-2024-spring-boot-version
+  expiration: 604800000
+
+cors:
+  allowed-origins: "*"

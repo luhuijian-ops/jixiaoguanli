@@ -4,19 +4,19 @@
 
 ## 技术栈
 
-### 后端
-- **Runtime**: Node.js 20 + TypeScript
-- **Framework**: Express 4
-- **ORM**: Prisma + SQLite
-- **Auth**: JWT + bcryptjs
-- **Validation**: Zod
+### 后端（Spring Boot 3.x）
+- **Framework**: Spring Boot 3.2 + Java 17
+- **ORM**: Spring Data JPA (Hibernate)
+- **Security**: Spring Security + JWT
+- **Validation**: Jakarta Validation
+- **Database**: MySQL 8.0
 
-### 前端
-- **Framework**: React 18 + TypeScript
-- **Build Tool**: Vite 5
-- **UI Library**: Ant Design 5
-- **Charts**: ECharts
-- **State**: Zustand
+### 前端（Vue 3）
+- **Framework**: Vue 3 + TypeScript + Vite 5
+- **UI Library**: Element Plus
+- **Charts**: ECharts + vue-echarts
+- **State**: Pinia
+- **HTTP**: Axios
 
 ## 功能模块
 
@@ -36,92 +36,104 @@
 - `MANAGER` - 部门主管：评价下属、查看报表
 - `EMPLOYEE` - 普通员工：填写目标、自评、查看结果
 
+## 项目结构
+
+```
+hr-performance-system/
+├── backend-springboot/          # Spring Boot 后端
+│   ├── src/main/java/com/hr/performance/
+│   │   ├── config/              # SecurityConfig, CORS
+│   │   ├── controller/          # REST API 控制器
+│   │   ├── dto/                 # 请求/响应 DTO
+│   │   ├── entity/              # JPA 实体类（7张表）
+│   │   ├── exception/           # 全局异常处理
+│   │   ├── repository/          # Spring Data JPA 仓库
+│   │   ├── security/            # JWT 过滤器
+│   │   ├── service/             # 业务逻辑层
+│   │   └── util/                # JWT 工具类
+│   ├── src/main/resources/
+│   │   └── application.yml      # 配置文件
+│   └── pom.xml
+├── frontend-vue/                # Vue 3 前端
+│   ├── src/
+│   │   ├── api/                 # Axios 封装
+│   │   ├── router/              # Vue Router
+│   │   ├── stores/              # Pinia 状态管理
+│   │   └── views/               # 页面组件
+│   └── vite.config.ts
+├── docker-compose.yml
+└── README.md
+```
+
 ## 快速开始
 
 ### 环境要求
-- Node.js >= 18
-- npm >= 9
+- Java 17+
+- Maven 3.9+
+- Node.js 18+
+- MySQL 8.0
 
-### 安装依赖
-```bash
-# 后端
-cd backend && npm install
-npx prisma migrate dev
-npx prisma db seed
+### 1. 配置数据库
 
-# 前端
-cd frontend && npm install
+创建 MySQL 数据库：
+```sql
+CREATE DATABASE hr_performance CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-### 启动开发环境
-```bash
-# Windows
-start.bat
-
-# Linux/Mac
-chmod +x start.sh && ./start.sh
+修改 `backend-springboot/src/main/resources/application.yml`：
+```yaml
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/hr_performance?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 12345678
 ```
 
-或手动启动：
-```bash
-# 终端1 - 后端
-cd backend && npm run dev
+### 2. 启动后端
 
-# 终端2 - 前端
-cd frontend && npm run dev
+```bash
+cd backend-springboot
+mvn spring-boot:run
 ```
 
-访问 http://localhost:5173
+后端服务运行在 `http://localhost:3001`
+
+### 3. 启动前端
+
+```bash
+cd frontend-vue
+npm install
+npm run dev
+```
+
+前端页面访问 `http://localhost:5173`
 
 ### 默认账号
+
 | 账号 | 密码 | 角色 |
 |------|------|------|
 | admin@company.com | 123456 | ADMIN |
 | hr@company.com | 123456 | HR |
 | tech.manager@company.com | 123456 | MANAGER |
 
-## 构建部署
-
 ### 生产构建
-```bash
-# 后端构建
-cd backend && npm run build
 
-# 前端构建
-cd frontend && npm run build
+```bash
+# 后端打包
+cd backend-springboot
+mvn clean package -DskipTests
+java -jar target/performance-backend-1.0.0.jar
+
+# 前端打包
+cd frontend-vue
+npm run build
+# 将 dist/ 目录部署到 Nginx 或静态服务器
 ```
 
 ### Docker 部署
+
 ```bash
 docker-compose up --build
-```
-
-## 项目结构
-
-```
-hr-performance-system/
-├── backend/
-│   ├── src/
-│   │   ├── controllers/    # 业务控制器
-│   │   ├── middleware/     # 认证/错误处理中间件
-│   │   ├── routes/         # 路由定义
-│   │   ├── utils/          # JWT/响应工具
-│   │   └── index.ts        # 服务入口
-│   ├── prisma/
-│   │   ├── schema.prisma   # 数据模型
-│   │   └── seed.ts         # 种子数据
-│   └── tests/              # 测试用例
-├── frontend/
-│   ├── src/
-│   │   ├── components/     # 公共组件
-│   │   ├── pages/          # 页面组件
-│   │   ├── services/       # API封装
-│   │   ├── stores/         # 状态管理
-│   │   └── types/          # TypeScript类型
-│   └── dist/               # 构建产物
-├── docker-compose.yml
-├── start.bat / start.sh
-└── README.md
 ```
 
 ## API 概览
