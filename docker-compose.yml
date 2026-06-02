@@ -1,23 +1,36 @@
 version: '3.8'
 
 services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: 12345678
+      MYSQL_DATABASE: hr_performance
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    restart: unless-stopped
+
   backend:
-    build: ./backend
+    build: ./backend-springboot
     ports:
       - "3001:3001"
     environment:
-      - NODE_ENV=production
-      - DATABASE_URL=file:./prod.db
-      - JWT_SECRET=${JWT_SECRET:-hr-performance-secret-key-2024}
-      - PORT=3001
-    volumes:
-      - ./data:/app/data
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/hr_performance?allowPublicKeyRetrieval=true&useSSL=false
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=12345678
+    depends_on:
+      - mysql
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build: ./frontend-vue
     ports:
       - "80:80"
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  mysql_data:

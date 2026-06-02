@@ -10,6 +10,7 @@
 - **Security**: Spring Security + JWT
 - **Validation**: Jakarta Validation
 - **Database**: MySQL 8.0
+- **Docs**: Swagger / OpenAPI 3
 
 ### 前端（Vue 3）
 - **Framework**: Vue 3 + TypeScript + Vite 5
@@ -42,7 +43,7 @@
 hr-performance-system/
 ├── backend-springboot/          # Spring Boot 后端
 │   ├── src/main/java/com/hr/performance/
-│   │   ├── config/              # SecurityConfig, CORS
+│   │   ├── config/              # SecurityConfig, OpenApiConfig
 │   │   ├── controller/          # REST API 控制器
 │   │   ├── dto/                 # 请求/响应 DTO
 │   │   ├── entity/              # JPA 实体类（7张表）
@@ -53,6 +54,7 @@ hr-performance-system/
 │   │   └── util/                # JWT 工具类
 │   ├── src/main/resources/
 │   │   └── application.yml      # 配置文件
+│   ├── src/test/java/           # 单元测试
 │   └── pom.xml
 ├── frontend-vue/                # Vue 3 前端
 │   ├── src/
@@ -60,8 +62,12 @@ hr-performance-system/
 │   │   ├── router/              # Vue Router
 │   │   ├── stores/              # Pinia 状态管理
 │   │   └── views/               # 页面组件
+│   ├── package.json
 │   └── vite.config.ts
+├── .idea/                       # IntelliJ IDEA 配置
+│   └── runConfigurations/       # 一键启动配置
 ├── docker-compose.yml
+├── start.bat / start.sh
 └── README.md
 ```
 
@@ -96,7 +102,8 @@ cd backend-springboot
 mvn spring-boot:run
 ```
 
-后端服务运行在 `http://localhost:3001`
+后端服务运行在 `http://localhost:3001`  
+Swagger 文档：`http://localhost:3001/swagger-ui.html`
 
 ### 3. 启动前端
 
@@ -135,6 +142,14 @@ npm run build
 ```bash
 docker-compose up --build
 ```
+
+## IntelliJ IDEA 导入
+
+详见 `IDEA导入指南.md`，或简单三步：
+
+1. `File → Open → 选择项目根目录`
+2. IDEA 自动识别 `pom.xml` 导入 Maven 依赖
+3. 右上角选择 `Spring Boot` 或 `Vue Dev` 配置，点击运行
 
 ## API 概览
 
