@@ -41,7 +41,7 @@ export async function getEmployees(req: Request, res: Response) {
         department: true,
         manager: { include: { user: { select: { name: true } } } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { id: 'desc' },
     }),
     prisma.employee.count({ where }),
   ])
