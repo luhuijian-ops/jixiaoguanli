@@ -1,14 +1,18 @@
 package com.hr.performance.service;
 
 import com.hr.performance.dto.ApiResponse;
+import com.hr.performance.dto.DistributionCheckResult;
+import com.hr.performance.dto.EvaluationProgressDto;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class PerformanceService {
@@ -18,6 +22,11 @@ public class PerformanceService {
     @Autowired private EvaluationRepository evalRepo;
     @Autowired private PerformanceResultRepository resultRepo;
     @Autowired private EmployeeRepository empRepo;
+    @Autowired private EvaluationMatrixRepository matrixRepo;
+    @Autowired private GradeDistributionRuleRepository ruleRepo;
+    @Autowired private UserRepository userRepo;
+    @Autowired private ExtensionService extensionService;
+    @Autowired private AuditLogService auditLogService;
 
     public ApiResponse<List<PerformanceCycle>> listCycles() {
         return ApiResponse.ok(cycleRepo.findAll());
@@ -37,7 +46,9 @@ public class PerformanceService {
         c.setReviewEnd(LocalDateTime.parse((String) body.get("reviewEnd") + "T00:00:00"));
         c.setDescription((String) body.get("description"));
         c.setCreatedBy(userId);
-        return ApiResponse.ok(cycleRepo.save(c), "创建成功");
+        PerformanceCycle saved = cycleRepo.save(c);
+        auditLog("CREATE_CYCLE", "PERFORMANCE_CYCLE", saved.getId(), "创建考核周期：" + saved.getName());
+        return ApiResponse.ok(saved, "创建成功");
     }
 
     @Transactional
@@ -45,15 +56,35 @@ public class PerformanceService {
         PerformanceCycle c = cycleRepo.findById(id).orElseThrow(() -> new RuntimeException("考核周期不存在"));
         if (body.get("name") != null) c.setName((String) body.get("name"));
         if (body.get("description") != null) c.setDescription((String) body.get("description"));
-        return ApiResponse.ok(cycleRepo.save(c), "更新成功");
+        PerformanceCycle saved = cycleRepo.save(c);
+        auditLog("UPDATE_CYCLE", "PERFORMANCE_CYCLE", saved.getId(), "更新考核周期基本信息");
+        return ApiResponse.ok(saved, "更新成功");
     }
 
     @Transactional
     public ApiResponse<PerformanceCycle> updateStatus(Integer id, String status) {
         PerformanceCycle c = cycleRepo.findById(id).orElseThrow(() -> new RuntimeException("考核周期不存在"));
+        String current = c.getStatus();
+        boolean valid = switch (current) {
+            case "DRAFT" -> "ACTIVE".equals(status);
+            case "ACTIVE" -> "REVIEWING".equals(status);
+            case "REVIEWING" -> "COMPLETED".equals(status);
+            case "COMPLETED" -> "CLOSED".equals(status);
+            default -> false;
+        };
+        if (!valid) {
+            throw new RuntimeException("非法状态流转: " + current + " -> " + status);
+        }
         c.setStatus(status);
         c = cycleRepo.save(c);
-        if ("COMPLETED".equals(status)) calculateResults(id);
+        if ("COMPLETED".equals(status)) {
+            calculateResults(id);
+        }
+        String title = "考核周期状态变更";
+        String content = "考核周期【" + c.getName() + "】状态已更新为：" + status;
+        // 异步广播通知，避免大事务阻塞
+        extensionService.broadcastCycleStatusNotification(id, c.getName(), status);
+        auditLog("UPDATE_CYCLE_STATUS", "PERFORMANCE_CYCLE", c.getId(), "状态流转：" + current + " -> " + status);
         return ApiResponse.ok(c, "状态更新成功");
     }
 
@@ -75,7 +106,9 @@ public class PerformanceService {
         g.setDescription((String) body.get("description"));
         g.setWeight(((Number) body.get("weight")).doubleValue());
         g.setTargetValue((String) body.get("targetValue"));
-        return ApiResponse.ok(goalRepo.save(g), "创建成功");
+        PerformanceGoal saved = goalRepo.save(g);
+        auditLog("CREATE_GOAL", "PERFORMANCE_GOAL", saved.getId(), "创建绩效目标：" + saved.getTitle());
+        return ApiResponse.ok(saved, "创建成功");
     }
 
     @Transactional
@@ -86,7 +119,9 @@ public class PerformanceService {
         if (body.get("weight") != null) g.setWeight(((Number) body.get("weight")).doubleValue());
         if (body.get("selfScore") != null) g.setSelfScore(((Number) body.get("selfScore")).doubleValue());
         if (body.get("managerScore") != null) g.setManagerScore(((Number) body.get("managerScore")).doubleValue());
-        return ApiResponse.ok(goalRepo.save(g), "更新成功");
+        PerformanceGoal saved = goalRepo.save(g);
+        auditLog("UPDATE_GOAL", "PERFORMANCE_GOAL", saved.getId(), "更新绩效目标：" + saved.getTitle());
+        return ApiResponse.ok(saved, "更新成功");
     }
 
     public ApiResponse<List<Evaluation>> listEvaluations(Integer cycleId, Integer evaluateeId, Integer evaluatorId) {
@@ -115,7 +150,22 @@ public class PerformanceService {
         e.setComment((String) body.get("comment"));
         e.setStrengths((String) body.get("strengths"));
         e.setImprovements((String) body.get("improvements"));
-        return ApiResponse.ok(evalRepo.save(e), "评价提交成功");
+        Evaluation saved = evalRepo.save(e);
+        Employee evaluatee = empRepo.findById(evaluateeId).orElse(null);
+        if (evaluatee != null && evaluatee.getUserId() != null) {
+            String typeLabel = switch (type) {
+                case "SELF" -> "自评";
+                case "SUPERIOR" -> "上级评价";
+                case "PEER" -> "同事评价";
+                case "SUBORDINATE" -> "下级评价";
+                default -> type;
+            };
+            extensionService.sendNotification(evaluatee.getUserId(), "EVALUATION",
+                    "收到新的绩效评价", "您收到一条新的" + typeLabel + "，请查看详情。",
+                    saved.getId(), "EVALUATION");
+        }
+        auditLog("SUBMIT_EVALUATION", "EVALUATION", saved.getId(), "提交" + type + "，被评价人ID=" + evaluateeId);
+        return ApiResponse.ok(saved, "评价提交成功");
     }
 
     public ApiResponse<List<PerformanceResult>> listResults(Integer cycleId, Integer employeeId) {
@@ -125,6 +175,216 @@ public class PerformanceService {
         else list = resultRepo.findAll();
         return ApiResponse.ok(list);
     }
+
+    public ApiResponse<List<Map<String, Object>>> getGoalTree(Integer cycleId) {
+        List<PerformanceGoal> goals = cycleId != null ? goalRepo.findByCycleId(cycleId) : goalRepo.findAll();
+        Map<Integer, Map<String, Object>> nodeMap = new HashMap<>();
+        List<Map<String, Object>> roots = new ArrayList<>();
+        for (PerformanceGoal g : goals) {
+            Map<String, Object> node = new HashMap<>();
+            node.put("id", g.getId());
+            node.put("title", g.getTitle());
+            node.put("employeeId", g.getEmployeeId());
+            node.put("weight", g.getWeight());
+            node.put("progress", g.getProgress());
+            node.put("status", g.getStatus());
+            node.put("parentGoalId", g.getParentGoalId());
+            node.put("children", new ArrayList<Map<String, Object>>());
+            nodeMap.put(g.getId(), node);
+        }
+        for (PerformanceGoal g : goals) {
+            Map<String, Object> node = nodeMap.get(g.getId());
+            if (g.getParentGoalId() != null && nodeMap.containsKey(g.getParentGoalId())) {
+                Map<String, Object> parent = nodeMap.get(g.getParentGoalId());
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> children = (List<Map<String, Object>>) parent.get("children");
+                children.add(node);
+            } else {
+                roots.add(node);
+            }
+        }
+        return ApiResponse.ok(roots);
+    }
+
+    // ========== 评价进度监控 ==========
+
+    public ApiResponse<List<EvaluationProgressDto>> getEvaluationProgress(Integer cycleId, Integer departmentId) {
+        if (cycleId == null) {
+            throw new RuntimeException("cycleId 不能为空");
+        }
+        PerformanceCycle cycle = cycleRepo.findById(cycleId).orElseThrow(() -> new RuntimeException("考核周期不存在"));
+        List<EvaluationMatrix> matrices = matrixRepo.findByCycleId(cycleId);
+        Map<Integer, Set<String>> requiredMap = new HashMap<>();
+        for (EvaluationMatrix m : matrices) {
+            requiredMap.computeIfAbsent(m.getEvaluateeId(), k -> new HashSet<>()).add(m.getType());
+        }
+        if (requiredMap.isEmpty()) {
+            List<Employee> employees = empRepo.findAll();
+            for (Employee e : employees) {
+                requiredMap.computeIfAbsent(e.getId(), k -> new HashSet<>()).addAll(Set.of("SELF", "SUPERIOR"));
+            }
+        }
+
+        List<EvaluationProgressDto> result = new ArrayList<>();
+        for (Integer employeeId : requiredMap.keySet()) {
+            Employee emp = empRepo.findById(employeeId).orElse(null);
+            if (emp == null) continue;
+            if (departmentId != null && !departmentId.equals(emp.getDepartmentId())) continue;
+
+            Set<String> requiredTypes = requiredMap.get(employeeId);
+            Map<String, Boolean> completedByType = new LinkedHashMap<>();
+            int completed = 0;
+            for (String type : List.of("SELF", "SUPERIOR", "PEER", "SUBORDINATE")) {
+                boolean required = requiredTypes.contains(type);
+                boolean done = required && evalRepo.countByCycleIdAndEvaluateeIdAndType(cycleId, employeeId, type) > 0;
+                completedByType.put(type, !required || done);
+                if (!required || done) completed++;
+            }
+            int total = 4;
+            double rate = Math.round((completed * 100.0 / total) * 100.0) / 100.0;
+
+            EvaluationProgressDto dto = new EvaluationProgressDto();
+            dto.setEmployeeId(employeeId);
+            dto.setEmployeeName(emp.getUser() != null ? emp.getUser().getName() : "");
+            dto.setDepartmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : "");
+            dto.setCycleId(cycleId);
+            dto.setCycleName(cycle.getName());
+            dto.setCompletedByType(completedByType);
+            dto.setCompletionRate(rate);
+            dto.setOverallCompleted(completed == total);
+            result.add(dto);
+        }
+        return ApiResponse.ok(result);
+    }
+
+    @Transactional
+    public ApiResponse<Void> remindEvaluator(Integer evaluateeId, Integer cycleId, String type) {
+        List<EvaluationMatrix> matrices = matrixRepo.findByCycleId(cycleId).stream()
+                .filter(m -> m.getEvaluateeId().equals(evaluateeId) && m.getType().equals(type))
+                .toList();
+        if (matrices.isEmpty()) {
+            throw new RuntimeException("未找到对应的评价关系");
+        }
+        if (!canManageEmployee(evaluateeId)) {
+            throw new RuntimeException("无权催办该员工的评价");
+        }
+        Employee evaluatee = empRepo.findById(evaluateeId).orElse(null);
+        String evaluateeName = evaluatee != null && evaluatee.getUser() != null ? evaluatee.getUser().getName() : "";
+        for (EvaluationMatrix m : matrices) {
+            Employee evaluator = empRepo.findById(m.getEvaluatorId()).orElse(null);
+            if (evaluator != null && evaluator.getUserId() != null) {
+                extensionService.sendNotification(evaluator.getUserId(), "EVALUATION_REMIND",
+                        "评价催办提醒",
+                        "请您尽快完成对 " + evaluateeName + " 的" + type + "评价。",
+                        m.getId(), "EVALUATION_MATRIX");
+            }
+        }
+        auditLog("REMIND_EVALUATION", "EVALUATION_MATRIX", evaluateeId, "催办 " + type + " 评价，cycleId=" + cycleId);
+        return ApiResponse.ok(null, "催办已发送");
+    }
+
+    private boolean canManageEmployee(Integer employeeId) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) return false;
+        boolean isAdminOrHr = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_HR"));
+        if (isAdminOrHr) return true;
+        Integer userId = getCurrentUserId();
+        if (userId == null) return false;
+        Employee manager = empRepo.findByUserId(userId).orElse(null);
+        if (manager == null) return false;
+        Employee target = empRepo.findById(employeeId).orElse(null);
+        if (target == null) return false;
+        return manager.getId().equals(target.getManagerId())
+                || (manager.getManagedDepartment() != null && manager.getManagedDepartment().getId().equals(target.getDepartmentId()));
+    }
+
+    // ========== 强制分布规则 ==========
+
+    public ApiResponse<List<GradeDistributionRule>> getDistributionRules(Integer cycleId) {
+        List<GradeDistributionRule> rules = cycleId != null ? ruleRepo.findByCycleId(cycleId) : ruleRepo.findByCycleIdIsNull();
+        if (rules.isEmpty() && cycleId != null) {
+            rules = ruleRepo.findByCycleIdIsNull();
+        }
+        return ApiResponse.ok(rules);
+    }
+
+    @Transactional
+    public ApiResponse<List<GradeDistributionRule>> saveDistributionRules(Integer cycleId, List<Map<String, Object>> rules) {
+        if (cycleId != null) {
+            ruleRepo.findByCycleId(cycleId).forEach(ruleRepo::delete);
+        } else {
+            ruleRepo.findByCycleIdIsNull().forEach(ruleRepo::delete);
+        }
+        List<GradeDistributionRule> saved = new ArrayList<>();
+        for (Map<String, Object> r : rules) {
+            GradeDistributionRule rule = new GradeDistributionRule();
+            rule.setCycleId(cycleId);
+            rule.setGrade((String) r.get("grade"));
+            rule.setMaxPercent(r.get("maxPercent") != null ? ((Number) r.get("maxPercent")).doubleValue() : null);
+            rule.setMinPercent(r.get("minPercent") != null ? ((Number) r.get("minPercent")).doubleValue() : null);
+            saved.add(ruleRepo.save(rule));
+        }
+        auditLog("SAVE_DISTRIBUTION_RULES", "GRADE_DISTRIBUTION_RULE", cycleId != null ? cycleId : 0,
+                "保存" + (cycleId != null ? "周期" + cycleId : "全局") + "强制分布规则");
+        return ApiResponse.ok(saved, "保存成功");
+    }
+
+    public ApiResponse<List<DistributionCheckResult>> checkDistribution(Integer cycleId) {
+        List<PerformanceResult> results = cycleId != null ? resultRepo.findByCycleId(cycleId) : resultRepo.findAll();
+        return ApiResponse.ok(validateDistribution(cycleId, results, false));
+    }
+
+    private List<DistributionCheckResult> validateDistribution(Integer cycleId, List<PerformanceResult> results, boolean writeBack) {
+        List<GradeDistributionRule> rules = getDistributionRules(cycleId).getData();
+        if (rules.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<String, GradeDistributionRule> ruleMap = rules.stream()
+                .collect(Collectors.toMap(GradeDistributionRule::getGrade, r -> r));
+        int total = results.size();
+        Map<String, Long> countMap = results.stream()
+                .collect(Collectors.groupingBy(PerformanceResult::getGrade, Collectors.counting()));
+
+        List<DistributionCheckResult> checkResults = new ArrayList<>();
+        for (String grade : List.of("A", "B", "C", "D", "E")) {
+            GradeDistributionRule rule = ruleMap.get(grade);
+            if (rule == null) continue;
+            long actualCount = countMap.getOrDefault(grade, 0L);
+            double actualPercent = total > 0 ? Math.round(actualCount * 10000.0 / total) / 100.0 : 0;
+            boolean violation = false;
+            StringBuilder msg = new StringBuilder();
+            if (rule.getMaxPercent() != null && actualPercent > rule.getMaxPercent()) {
+                violation = true;
+                msg.append("超出上限 ").append(rule.getMaxPercent()).append("%; ");
+            }
+            if (rule.getMinPercent() != null && actualPercent < rule.getMinPercent()) {
+                violation = true;
+                msg.append("低于下限 ").append(rule.getMinPercent()).append("%; ");
+            }
+            DistributionCheckResult dcr = new DistributionCheckResult();
+            dcr.setGrade(grade);
+            dcr.setActualCount((int) actualCount);
+            dcr.setActualPercent(actualPercent);
+            dcr.setExpectedMax(rule.getMaxPercent());
+            dcr.setExpectedMin(rule.getMinPercent());
+            dcr.setViolation(violation);
+            dcr.setMessage(violation ? msg.toString().trim() : "符合规则");
+            checkResults.add(dcr);
+
+            if (writeBack) {
+                String violationText = violation ? grade + ":" + msg.toString().trim() : null;
+                for (PerformanceResult r : results) {
+                    if (grade.equals(r.getGrade())) {
+                        r.setDistributionViolation(violationText);
+                    }
+                }
+            }
+        }
+        return checkResults;
+    }
+
+    // ========== 结果计算 ==========
 
     private void calculateResults(Integer cycleId) {
         List<PerformanceGoal> goals = goalRepo.findByCycleId(cycleId);
@@ -144,6 +404,7 @@ public class PerformanceService {
                     .computeIfAbsent(e.getType(), k -> new ArrayList<>()).add(e.getScore());
         }
 
+        List<PerformanceResult> results = new ArrayList<>();
         for (Integer empId : selfScores.keySet()) {
             double selfScore = avg(selfScores.get(empId));
             double supScore = avg(mgrScores.get(empId));
@@ -172,12 +433,55 @@ public class PerformanceService {
             r.setSuperiorScore(supScore > 0 ? supScore : null);
             r.setPeerScore(peerEval > 0 ? peerEval : null);
             r.setGrade(grade);
+            r.setFeedback(generateFeedback(grade));
+            r.setStatus("PUBLISHED");
+            r.setDistributionViolation(null);
+            results.add(resultRepo.save(r));
+        }
+
+        results.sort((a, b) -> Double.compare(b.getTotalScore(), a.getTotalScore()));
+        for (int i = 0; i < results.size(); i++) {
+            PerformanceResult r = results.get(i);
+            r.setRanking(i + 1);
             resultRepo.save(r);
+        }
+
+        validateDistribution(cycleId, results, true);
+        resultRepo.saveAll(results);
+    }
+
+    private String generateFeedback(String grade) {
+        switch (grade) {
+            case "A": return "表现卓越，远超预期。请在后续工作中继续发挥标杆引领作用，带动团队共同成长。";
+            case "B": return "表现良好，全面达到预期目标。建议在优势领域持续深耕，同时关注待改进点。";
+            case "C": return "表现合格，基本达到岗位要求。建议与主管沟通，制定针对性的能力提升计划。";
+            case "D": return "表现待改进，部分目标未达成。请主动与主管进行深入面谈，明确改进方向并制定行动计划。";
+            case "E": return "表现不合格，与岗位要求存在较大差距。必须立即制定绩效改进计划（PIP），并在规定期限内完成整改。";
+            default: return "";
         }
     }
 
     private double avg(List<Double> list) {
         if (list == null || list.isEmpty()) return 0;
         return list.stream().mapToDouble(Double::doubleValue).average().orElse(0);
+    }
+
+    private void auditLog(String action, String entityType, Integer entityId, String details) {
+        Integer userId = getCurrentUserId();
+        if (userId == null) return;
+        User user = userRepo.findById(userId).orElse(null);
+        auditLogService.log(userId, user != null ? user.getName() : null, action, entityType, entityId, details, null);
+    }
+
+    private Integer getCurrentUserId() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return null;
+        }
+        Object principal = auth.getPrincipal();
+        if (principal instanceof Number n) {
+            return n.intValue();
+        }
+        return null;
     }
 }

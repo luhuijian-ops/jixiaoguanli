@@ -11,4 +11,5 @@ public interface PerformanceGoalRepository extends JpaRepository<PerformanceGoal
     List<PerformanceGoal> findByCycleId(Integer cycleId);
     List<PerformanceGoal> findByEmployeeId(Integer employeeId);
     List<PerformanceGoal> findByCycleIdAndEmployeeId(Integer cycleId, Integer employeeId);
+    List<PerformanceGoal> findByParentGoalId(Integer parentGoalId);
 }

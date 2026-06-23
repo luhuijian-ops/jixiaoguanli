@@ -10,8 +10,12 @@ import ReportPage from '../views/ReportPage.vue'
 import KpiTemplateList from '../views/KpiTemplateList.vue'
 import GoalChangePage from '../views/GoalChangePage.vue'
 import EvaluationMatrixPage from '../views/EvaluationMatrixPage.vue'
+import EvaluationProgressPage from '../views/EvaluationProgressPage.vue'
+import DistributionRulePage from '../views/DistributionRulePage.vue'
+import DistributionCheckPage from '../views/DistributionCheckPage.vue'
 import AppealPage from '../views/AppealPage.vue'
 import NotificationCenter from '../views/NotificationCenter.vue'
+import AuditLogPage from '../views/AuditLogPage.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -28,8 +32,12 @@ const routes = [
       { path: 'kpi-templates', component: KpiTemplateList },
       { path: 'goal-changes', component: GoalChangePage },
       { path: 'evaluation-matrices', component: EvaluationMatrixPage },
+      { path: 'evaluation-progress', component: EvaluationProgressPage },
+      { path: 'distribution-rules', component: DistributionRulePage },
+      { path: 'distribution-check', component: DistributionCheckPage },
       { path: 'appeals', component: AppealPage },
       { path: 'notifications', component: NotificationCenter },
+      { path: 'audit-logs', component: AuditLogPage },
     ],
   },
 ]

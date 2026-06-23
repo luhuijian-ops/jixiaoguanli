@@ -12,7 +12,9 @@
           <el-table-column label="操作" width="200">
             <template #default="{row}">
               <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="updateStatus(row.id, 'ACTIVE')">启动</el-button>
-              <el-button v-if="row.status === 'ACTIVE'" link type="success" @click="updateStatus(row.id, 'COMPLETED')">结束</el-button>
+              <el-button v-if="row.status === 'ACTIVE'" link type="warning" @click="updateStatus(row.id, 'REVIEWING')">开始评审</el-button>
+              <el-button v-if="row.status === 'REVIEWING'" link type="success" @click="updateStatus(row.id, 'COMPLETED')">结束考核</el-button>
+              <el-button v-if="row.status === 'COMPLETED'" link type="info" @click="updateStatus(row.id, 'CLOSED')">关闭</el-button>
             </template>
           </el-table-column>
         </el-table>

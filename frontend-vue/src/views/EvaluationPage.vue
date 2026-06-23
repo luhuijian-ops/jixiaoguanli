@@ -3,7 +3,10 @@
     <h2 style="margin-bottom:16px">绩效评价</h2>
     <el-tabs v-model="activeTab">
       <el-tab-pane label="评价记录" name="evaluations">
-        <el-button type="primary" @click="dialog = true" style="margin-bottom:16px">提交评价</el-button>
+        <div style="margin-bottom:16px">
+          <el-button type="primary" @click="dialog = true">提交评价</el-button>
+          <el-button @click="exportEvaluations">导出评价明细</el-button>
+        </div>
         <el-table :data="evaluations" stripe>
           <el-table-column label="被评价人" width="100"><template #default="{row}">{{ row.evaluatee?.user?.name }}</template></el-table-column>
           <el-table-column label="评价人" width="100"><template #default="{row}">{{ row.evaluator?.name }}</template></el-table-column>
@@ -40,7 +43,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api/request'
+import api, { downloadBlob } from '../api/request'
 
 const activeTab = ref('evaluations')
 const evaluations = ref<any[]>([])
@@ -56,5 +59,9 @@ onMounted(() => { fetchEvaluations(); fetchResults(); api.get('/cycles').then((r
 async function submit() {
   await api.post('/evaluations', form.value)
   ElMessage.success('评价提交成功'); dialog.value = false; fetchEvaluations(); fetchResults()
+}
+
+function exportEvaluations() {
+  downloadBlob('/export/evaluations', { cycleId: cycles.value[0]?.id }, 'evaluations.xlsx')
 }
 </script>

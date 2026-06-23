@@ -28,4 +28,20 @@ api.interceptors.response.use(
   }
 )
 
+export function downloadBlob(url: string, params?: any, filename?: string) {
+  return api.get(url, { params, responseType: 'blob' }).then((data: any) => {
+    const blob = data instanceof Blob ? data : new Blob([data])
+    const blobUrl = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = blobUrl
+    link.setAttribute('download', filename || 'download.xlsx')
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000)
+  }).catch(() => {
+    // 错误已由 api 响应拦截器统一提示
+  })
+}
+
 export default api

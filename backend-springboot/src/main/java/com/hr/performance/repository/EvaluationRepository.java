@@ -13,4 +13,5 @@ public interface EvaluationRepository extends JpaRepository<Evaluation, Integer>
     List<Evaluation> findByEvaluateeId(Integer evaluateeId);
     List<Evaluation> findByEvaluatorId(Integer evaluatorId);
     Optional<Evaluation> findByEvaluateeIdAndEvaluatorIdAndCycleIdAndType(Integer evaluateeId, Integer evaluatorId, Integer cycleId, String type);
+    long countByCycleIdAndEvaluateeIdAndType(Integer cycleId, Integer evaluateeId, String type);
 }

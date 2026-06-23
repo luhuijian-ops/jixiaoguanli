@@ -39,6 +39,9 @@ public class PerformanceResult {
     @Column(length = 2000)
     private String feedback;
 
+    @Column(name = "distributionViolation", length = 500)
+    private String distributionViolation;
+
     @Column(nullable = false, length = 20)
     private String status = "DRAFT";
 

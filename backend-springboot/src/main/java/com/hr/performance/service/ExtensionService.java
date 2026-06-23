@@ -4,6 +4,7 @@ import com.hr.performance.dto.ApiResponse;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +24,7 @@ public class ExtensionService {
     @Autowired private PerformanceResultRepository resultRepo;
     @Autowired private EmployeeRepository empRepo;
     @Autowired private PerformanceCycleRepository cycleRepo;
+    @Autowired private AuditLogService auditLogService;
 
     // ========== 指标库 ==========
     public ApiResponse<List<KpiTemplate>> listKpiTemplates(String category) {
@@ -88,6 +90,8 @@ public class ExtensionService {
                 goalRepo.save(goal);
             }
         }
+        auditLogService.log(approverId, null, "APPROVE_CHANGE_REQUEST", "GOAL_CHANGE_REQUEST", r.getId(),
+                (approved ? "批准" : "驳回") + "目标变更申请，goalId=" + r.getGoalId(), null);
         return ApiResponse.ok(changeRequestRepo.save(r), approved ? "已批准" : "已驳回");
     }
 
@@ -188,7 +192,17 @@ public class ExtensionService {
         a.setHandlerId(handlerId);
         a.setResponse(response);
         a.setResolvedAt(LocalDateTime.now());
-        return ApiResponse.ok(appealRepo.save(a), accepted ? "已受理" : "已驳回");
+        Appeal saved = appealRepo.save(a);
+        // 通知申诉人
+        Employee employee = empRepo.findById(saved.getEmployeeId()).orElse(null);
+        if (employee != null && employee.getUserId() != null) {
+            String title = accepted ? "申诉已受理" : "申诉被驳回";
+            String content = "您的绩效申诉已被处理，结果：" + (accepted ? "受理" : "驳回") + "。处理意见：" + (response != null ? response : "无");
+            sendNotification(employee.getUserId(), "APPEAL", title, content, saved.getId(), "APPEAL");
+        }
+        auditLogService.log(handlerId, null, "HANDLE_APPEAL", "APPEAL", saved.getId(),
+                (accepted ? "受理" : "驳回") + "绩效申诉，resultId=" + saved.getResultId(), null);
+        return ApiResponse.ok(saved, accepted ? "已受理" : "已驳回");
     }
 
     // ========== 消息通知 ==========
@@ -215,6 +229,18 @@ public class ExtensionService {
         for (Notification n : list) n.setIsRead(true);
         notificationRepo.saveAll(list);
         return ApiResponse.ok(null, "全部已读");
+    }
+
+    @Async
+    public void broadcastCycleStatusNotification(Integer cycleId, String cycleName, String status) {
+        String title = "考核周期状态变更";
+        String content = "考核周期【" + cycleName + "】状态已更新为：" + status;
+        List<Employee> employees = empRepo.findAll();
+        for (Employee e : employees) {
+            if (e.getUserId() != null) {
+                sendNotification(e.getUserId(), "CYCLE_STATUS", title, content, cycleId, "PERFORMANCE_CYCLE");
+            }
+        }
     }
 
     @Transactional

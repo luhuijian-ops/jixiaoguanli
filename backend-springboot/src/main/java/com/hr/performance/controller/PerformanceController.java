@@ -1,7 +1,9 @@
 package com.hr.performance.controller;
 
 import com.hr.performance.dto.ApiResponse;
+import com.hr.performance.dto.EvaluationProgressDto;
 import com.hr.performance.entity.*;
+import com.hr.performance.repository.EmployeeRepository;
 import com.hr.performance.service.PerformanceService;
 import com.hr.performance.util.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +19,13 @@ import java.util.Map;
 public class PerformanceController {
 
     @Autowired private PerformanceService perfService;
+    @Autowired private EmployeeRepository empRepo;
     @Autowired private JwtUtil jwtUtil;
+
+    private Integer getCurrentEmployeeId(String auth) {
+        Integer userId = jwtUtil.getUserId(auth.substring(7));
+        return empRepo.findByUserId(userId).map(Employee::getId).orElse(null);
+    }
 
     @GetMapping("/cycles")
     public ResponseEntity<ApiResponse<List<PerformanceCycle>>> listCycles() {
@@ -51,7 +59,15 @@ public class PerformanceController {
     @GetMapping("/goals")
     public ResponseEntity<ApiResponse<List<PerformanceGoal>>> listGoals(
             @RequestParam(required = false) Integer cycleId,
-            @RequestParam(required = false) Integer employeeId) {
+            @RequestParam(required = false) Integer employeeId,
+            @RequestHeader("Authorization") String auth) {
+        String role = jwtUtil.getRole(auth.substring(7));
+        if ("EMPLOYEE".equals(role)) {
+            employeeId = getCurrentEmployeeId(auth);
+            if (employeeId == null) {
+                return ResponseEntity.ok(ApiResponse.ok(java.util.Collections.emptyList()));
+            }
+        }
         return ResponseEntity.ok(perfService.listGoals(cycleId, employeeId));
     }
 
@@ -65,11 +81,24 @@ public class PerformanceController {
         return ResponseEntity.ok(perfService.updateGoal(id, body));
     }
 
+    @GetMapping("/goals/tree")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getGoalTree(@RequestParam(required = false) Integer cycleId) {
+        return ResponseEntity.ok(perfService.getGoalTree(cycleId));
+    }
+
     @GetMapping("/evaluations")
     public ResponseEntity<ApiResponse<List<Evaluation>>> listEvaluations(
             @RequestParam(required = false) Integer cycleId,
             @RequestParam(required = false) Integer evaluateeId,
-            @RequestParam(required = false) Integer evaluatorId) {
+            @RequestParam(required = false) Integer evaluatorId,
+            @RequestHeader("Authorization") String auth) {
+        String role = jwtUtil.getRole(auth.substring(7));
+        if ("EMPLOYEE".equals(role)) {
+            evaluateeId = getCurrentEmployeeId(auth);
+            if (evaluateeId == null) {
+                return ResponseEntity.ok(ApiResponse.ok(java.util.Collections.emptyList()));
+            }
+        }
         return ResponseEntity.ok(perfService.listEvaluations(cycleId, evaluateeId, evaluatorId));
     }
 
@@ -79,10 +108,36 @@ public class PerformanceController {
         return ResponseEntity.ok(perfService.createEvaluation(body, jwtUtil.getUserId(auth.substring(7))));
     }
 
+    @GetMapping("/evaluations/progress")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiResponse<List<EvaluationProgressDto>>> getEvaluationProgress(
+            @RequestParam Integer cycleId,
+            @RequestParam(required = false) Integer departmentId) {
+        return ResponseEntity.ok(perfService.getEvaluationProgress(cycleId, departmentId));
+    }
+
+    @PostMapping("/evaluations/{evaluateeId}/remind")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiResponse<Void>> remindEvaluator(
+            @PathVariable Integer evaluateeId,
+            @RequestBody Map<String, Object> body) {
+        Integer cycleId = ((Number) body.get("cycleId")).intValue();
+        String type = (String) body.get("type");
+        return ResponseEntity.ok(perfService.remindEvaluator(evaluateeId, cycleId, type));
+    }
+
     @GetMapping("/results")
     public ResponseEntity<ApiResponse<List<PerformanceResult>>> listResults(
             @RequestParam(required = false) Integer cycleId,
-            @RequestParam(required = false) Integer employeeId) {
+            @RequestParam(required = false) Integer employeeId,
+            @RequestHeader("Authorization") String auth) {
+        String role = jwtUtil.getRole(auth.substring(7));
+        if ("EMPLOYEE".equals(role)) {
+            employeeId = getCurrentEmployeeId(auth);
+            if (employeeId == null) {
+                return ResponseEntity.ok(ApiResponse.ok(java.util.Collections.emptyList()));
+            }
+        }
         return ResponseEntity.ok(perfService.listResults(cycleId, employeeId));
     }
 }

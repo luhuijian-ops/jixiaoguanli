@@ -1,9 +1,13 @@
 <template>
   <div>
     <h2 style="margin-bottom:16px">报表统计</h2>
-    <el-select v-model="selectedCycle" placeholder="选择考核周期" style="width:250px;margin-bottom:16px">
-      <el-option v-for="c in cycles" :key="c.id" :label="c.name" :value="c.id" />
-    </el-select>
+    <div style="margin-bottom:16px">
+      <el-select v-model="selectedCycle" placeholder="选择考核周期" style="width:250px;margin-right:8px">
+        <el-option v-for="c in cycles" :key="c.id" :label="c.name" :value="c.id" />
+      </el-select>
+      <el-button @click="exportResults">导出结果</el-button>
+      <el-button @click="exportRanking">导出排名</el-button>
+    </div>
     <el-row :gutter="16" style="margin-bottom:16px">
       <el-col :span="12"><el-card><v-chart :option="gradeOption" style="height:300px" /></el-card></el-col>
       <el-col :span="12"><el-card><v-chart :option="deptOption" style="height:300px" /></el-card></el-col>
@@ -27,7 +31,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { BarChart, RadarChart } from 'echarts/charts'
 import { TooltipComponent, LegendComponent, GridComponent, TitleComponent, RadarComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
-import api from '../api/request'
+import api, { downloadBlob } from '../api/request'
 
 use([CanvasRenderer, BarChart, RadarChart, TooltipComponent, LegendComponent, GridComponent, TitleComponent, RadarComponent])
 
@@ -65,4 +69,12 @@ const deptOption = computed(() => ({
   radar: { indicator: deptStats.value.map(d => ({ name: d.departmentName, max: 100 })) },
   series: [{ type: 'radar', data: [{ value: deptStats.value.map(d => d.avgScore), name: '部门平均分', areaStyle: { opacity: 0.3 } }] }],
 }))
+
+function exportResults() {
+  downloadBlob('/export/results', { cycleId: selectedCycle.value }, 'performance-results.xlsx')
+}
+
+function exportRanking() {
+  downloadBlob('/export/ranking', { cycleId: selectedCycle.value }, 'performance-ranking.xlsx')
+}
 </script>
