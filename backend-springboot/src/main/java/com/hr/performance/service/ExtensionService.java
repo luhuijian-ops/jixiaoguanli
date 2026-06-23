@@ -24,6 +24,9 @@ public class ExtensionService {
     @Autowired private PerformanceResultRepository resultRepo;
     @Autowired private EmployeeRepository empRepo;
     @Autowired private PerformanceCycleRepository cycleRepo;
+    @Autowired private PerformanceInterviewRepository interviewRepo;
+    @Autowired private ImprovementPlanRepository improvementPlanRepo;
+    @Autowired private ImprovementPlanMilestoneRepository milestoneRepo;
     @Autowired private AuditLogService auditLogService;
 
     // ========== 指标库 ==========
@@ -253,5 +256,150 @@ public class ExtensionService {
         n.setRelatedId(relatedId);
         n.setRelatedType(relatedType);
         notificationRepo.save(n);
+    }
+
+    // ========== 绩效面谈 ==========
+
+    public ApiResponse<List<PerformanceInterview>> listInterviews(Integer employeeId, Integer cycleId, Integer interviewerId) {
+        List<PerformanceInterview> list;
+        if (employeeId != null) list = interviewRepo.findByEmployeeId(employeeId);
+        else if (cycleId != null) list = interviewRepo.findByCycleId(cycleId);
+        else if (interviewerId != null) list = interviewRepo.findByInterviewerId(interviewerId);
+        else list = interviewRepo.findAll();
+        return ApiResponse.ok(list);
+    }
+
+    public ApiResponse<PerformanceInterview> getInterview(Integer id) {
+        return ApiResponse.ok(interviewRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("面谈记录不存在")));
+    }
+
+    @Transactional
+    public ApiResponse<PerformanceInterview> createInterview(Map<String, Object> body, Integer interviewerId) {
+        Integer resultId = ((Number) body.get("resultId")).intValue();
+        PerformanceResult result = resultRepo.findById(resultId)
+                .orElseThrow(() -> new RuntimeException("考核结果不存在"));
+        PerformanceInterview interview = new PerformanceInterview();
+        interview.setResultId(resultId);
+        interview.setEmployeeId(result.getEmployeeId());
+        interview.setCycleId(result.getCycleId());
+        interview.setInterviewerId(interviewerId);
+        interview.setInterviewTime(parseDateTime(body.get("interviewTime")));
+        interview.setLocation((String) body.get("location"));
+        interview.setContent((String) body.get("content"));
+        interview.setImprovements((String) body.get("improvements"));
+        interview.setStatus("PLANNED");
+        PerformanceInterview saved = interviewRepo.save(interview);
+        return ApiResponse.ok(saved, "创建成功");
+    }
+
+    @Transactional
+    public ApiResponse<PerformanceInterview> updateInterview(Integer id, Map<String, Object> body) {
+        PerformanceInterview interview = interviewRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("面谈记录不存在"));
+        if (body.get("interviewTime") != null) interview.setInterviewTime(parseDateTime(body.get("interviewTime")));
+        if (body.get("location") != null) interview.setLocation((String) body.get("location"));
+        if (body.get("content") != null) interview.setContent((String) body.get("content"));
+        if (body.get("improvements") != null) interview.setImprovements((String) body.get("improvements"));
+        if (body.get("status") != null) interview.setStatus((String) body.get("status"));
+        return ApiResponse.ok(interviewRepo.save(interview), "更新成功");
+    }
+
+    @Transactional
+    public ApiResponse<PerformanceInterview> signInterview(Integer id, Integer employeeId, String signature) {
+        PerformanceInterview interview = interviewRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("面谈记录不存在"));
+        if (!interview.getEmployeeId().equals(employeeId)) {
+            throw new RuntimeException("只能签署自己的面谈记录");
+        }
+        interview.setEmployeeSignature(signature);
+        interview.setSignatureTime(LocalDateTime.now());
+        interview.setStatus("SIGNED");
+        return ApiResponse.ok(interviewRepo.save(interview), "签字确认成功");
+    }
+
+    // ========== PIP 改进计划 ==========
+
+    public ApiResponse<List<ImprovementPlan>> listImprovementPlans(Integer employeeId, Integer managerId, String status) {
+        List<ImprovementPlan> list;
+        if (employeeId != null) list = improvementPlanRepo.findByEmployeeId(employeeId);
+        else if (managerId != null) list = improvementPlanRepo.findByManagerId(managerId);
+        else if (status != null) list = improvementPlanRepo.findByStatus(status);
+        else list = improvementPlanRepo.findAll();
+        return ApiResponse.ok(list);
+    }
+
+    public ApiResponse<ImprovementPlan> getImprovementPlan(Integer id) {
+        return ApiResponse.ok(improvementPlanRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("改进计划不存在")));
+    }
+
+    @Transactional
+    public ApiResponse<ImprovementPlan> createImprovementPlan(Map<String, Object> body, Integer managerId) {
+        Integer resultId = ((Number) body.get("resultId")).intValue();
+        PerformanceResult result = resultRepo.findById(resultId)
+                .orElseThrow(() -> new RuntimeException("考核结果不存在"));
+        ImprovementPlan plan = new ImprovementPlan();
+        plan.setResultId(resultId);
+        plan.setEmployeeId(result.getEmployeeId());
+        plan.setCycleId(result.getCycleId());
+        plan.setManagerId(managerId);
+        plan.setStartDate(parseDateTime(body.get("startDate")));
+        plan.setEndDate(parseDateTime(body.get("endDate")));
+        plan.setGoalDescription((String) body.get("goalDescription"));
+        plan.setStatus("IN_PROGRESS");
+        ImprovementPlan saved = improvementPlanRepo.save(plan);
+        return ApiResponse.ok(saved, "创建成功");
+    }
+
+    @Transactional
+    public ApiResponse<ImprovementPlan> updateImprovementPlan(Integer id, Map<String, Object> body) {
+        ImprovementPlan plan = improvementPlanRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("改进计划不存在"));
+        if (body.get("startDate") != null) plan.setStartDate(parseDateTime(body.get("startDate")));
+        if (body.get("endDate") != null) plan.setEndDate(parseDateTime(body.get("endDate")));
+        if (body.get("goalDescription") != null) plan.setGoalDescription((String) body.get("goalDescription"));
+        if (body.get("status") != null) plan.setStatus((String) body.get("status"));
+        return ApiResponse.ok(improvementPlanRepo.save(plan), "更新成功");
+    }
+
+    @Transactional
+    public ApiResponse<ImprovementPlanMilestone> addMilestone(Integer planId, Map<String, Object> body) {
+        ImprovementPlan plan = improvementPlanRepo.findById(planId)
+                .orElseThrow(() -> new RuntimeException("改进计划不存在"));
+        ImprovementPlanMilestone milestone = new ImprovementPlanMilestone();
+        milestone.setPlanId(planId);
+        milestone.setTitle((String) body.get("title"));
+        milestone.setDescription((String) body.get("description"));
+        milestone.setDueDate(parseDateTime(body.get("dueDate")));
+        return ApiResponse.ok(milestoneRepo.save(milestone), "里程碑添加成功");
+    }
+
+    @Transactional
+    public ApiResponse<ImprovementPlanMilestone> updateMilestone(Integer milestoneId, Map<String, Object> body) {
+        ImprovementPlanMilestone milestone = milestoneRepo.findById(milestoneId)
+                .orElseThrow(() -> new RuntimeException("里程碑不存在"));
+        if (body.get("title") != null) milestone.setTitle((String) body.get("title"));
+        if (body.get("description") != null) milestone.setDescription((String) body.get("description"));
+        if (body.get("dueDate") != null) milestone.setDueDate(parseDateTime(body.get("dueDate")));
+        if (body.get("status") != null) {
+            String status = (String) body.get("status");
+            milestone.setStatus(status);
+            if ("COMPLETED".equals(status)) {
+                milestone.setCompletedAt(LocalDateTime.now());
+            } else {
+                milestone.setCompletedAt(null);
+            }
+        }
+        if (body.get("comment") != null) milestone.setComment((String) body.get("comment"));
+        return ApiResponse.ok(milestoneRepo.save(milestone), "更新成功");
+    }
+
+    private LocalDateTime parseDateTime(Object value) {
+        if (value == null) return null;
+        if (value instanceof LocalDateTime) return (LocalDateTime) value;
+        String s = value.toString();
+        if (s.length() == 10) s = s + "T00:00:00";
+        return LocalDateTime.parse(s);
     }
 }

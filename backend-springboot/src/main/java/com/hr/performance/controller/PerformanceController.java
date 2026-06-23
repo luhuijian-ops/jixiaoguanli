@@ -2,10 +2,12 @@ package com.hr.performance.controller;
 
 import com.hr.performance.dto.ApiResponse;
 import com.hr.performance.dto.EvaluationProgressDto;
+import com.hr.performance.dto.PerformanceArchiveDto;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.EmployeeRepository;
 import com.hr.performance.service.PerformanceService;
 import com.hr.performance.util.JwtUtil;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -139,5 +141,19 @@ public class PerformanceController {
             }
         }
         return ResponseEntity.ok(perfService.listResults(cycleId, employeeId));
+    }
+
+    // ========== 绩效档案与趋势 ==========
+
+    @GetMapping("/performance-archive/{employeeId}")
+    @Operation(summary = "绩效档案")
+    public ResponseEntity<ApiResponse<PerformanceArchiveDto>> getPerformanceArchive(@PathVariable Integer employeeId) {
+        return ResponseEntity.ok(perfService.getPerformanceArchive(employeeId));
+    }
+
+    @GetMapping("/performance-archive/{employeeId}/trend")
+    @Operation(summary = "绩效趋势")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPerformanceTrend(@PathVariable Integer employeeId) {
+        return ResponseEntity.ok(perfService.getPerformanceTrend(employeeId));
     }
 }

@@ -3,6 +3,8 @@ package com.hr.performance.service;
 import com.hr.performance.dto.ApiResponse;
 import com.hr.performance.dto.DistributionCheckResult;
 import com.hr.performance.dto.EvaluationProgressDto;
+import com.hr.performance.dto.PerformanceArchiveDto;
+import com.hr.performance.dto.PerformanceHistoryItem;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -471,6 +473,55 @@ public class PerformanceService {
         if (userId == null) return;
         User user = userRepo.findById(userId).orElse(null);
         auditLogService.log(userId, user != null ? user.getName() : null, action, entityType, entityId, details, null);
+    }
+
+    // ========== 绩效档案与趋势 ==========
+
+    public ApiResponse<PerformanceArchiveDto> getPerformanceArchive(Integer employeeId) {
+        Employee emp = empRepo.findById(employeeId)
+                .orElseThrow(() -> new RuntimeException("员工不存在"));
+        List<PerformanceResult> results = resultRepo.findByEmployeeId(employeeId);
+        results.sort(Comparator.comparing(r -> r.getCycle() != null ? r.getCycle().getStartDate() : r.getCreatedAt()));
+
+        PerformanceArchiveDto dto = new PerformanceArchiveDto();
+        dto.setEmployeeId(employeeId);
+        dto.setEmployeeName(emp.getUser() != null ? emp.getUser().getName() : "");
+        dto.setDepartmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : "");
+        dto.setPosition(emp.getPosition());
+        dto.setLevel(emp.getLevel());
+
+        List<PerformanceHistoryItem> history = new ArrayList<>();
+        for (PerformanceResult r : results) {
+            PerformanceHistoryItem item = new PerformanceHistoryItem();
+            item.setCycleId(r.getCycleId());
+            item.setCycleName(r.getCycle() != null ? r.getCycle().getName() : "");
+            item.setTotalScore(r.getTotalScore());
+            item.setGrade(r.getGrade());
+            item.setRanking(r.getRanking());
+            item.setCreatedAt(r.getCreatedAt());
+            history.add(item);
+        }
+        dto.setHistory(history);
+        return ApiResponse.ok(dto);
+    }
+
+    public ApiResponse<List<Map<String, Object>>> getPerformanceTrend(Integer employeeId) {
+        Employee emp = empRepo.findById(employeeId)
+                .orElseThrow(() -> new RuntimeException("员工不存在"));
+        List<PerformanceResult> results = resultRepo.findByEmployeeId(employeeId);
+        results.sort(Comparator.comparing(r -> r.getCycle() != null ? r.getCycle().getStartDate() : r.getCreatedAt()));
+
+        List<Map<String, Object>> trend = new ArrayList<>();
+        for (PerformanceResult r : results) {
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("cycleId", r.getCycleId());
+            point.put("cycleName", r.getCycle() != null ? r.getCycle().getName() : "");
+            point.put("totalScore", r.getTotalScore());
+            point.put("grade", r.getGrade());
+            point.put("ranking", r.getRanking());
+            trend.add(point);
+        }
+        return ApiResponse.ok(trend);
     }
 
     private Integer getCurrentUserId() {

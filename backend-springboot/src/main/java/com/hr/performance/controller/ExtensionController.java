@@ -163,4 +163,99 @@ public class ExtensionController {
     public ResponseEntity<ApiResponse<Void>> markAllRead(@RequestHeader("Authorization") String auth) {
         return ResponseEntity.ok(extService.markAllRead(getUserId(auth)));
     }
+
+    // ========== 绩效面谈 ==========
+
+    @GetMapping("/interviews")
+    @Operation(summary = "面谈记录列表")
+    public ResponseEntity<ApiResponse<List<PerformanceInterview>>> listInterviews(
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer cycleId,
+            @RequestParam(required = false) Integer interviewerId,
+            @RequestHeader("Authorization") String auth) {
+        String role = jwtUtil.getRole(auth.substring(7));
+        if ("EMPLOYEE".equals(role)) {
+            // TODO: 仅允许查看自己的面谈记录
+        }
+        return ResponseEntity.ok(extService.listInterviews(employeeId, cycleId, interviewerId));
+    }
+
+    @GetMapping("/interviews/{id}")
+    @Operation(summary = "面谈记录详情")
+    public ResponseEntity<ApiResponse<PerformanceInterview>> getInterview(@PathVariable Integer id) {
+        return ResponseEntity.ok(extService.getInterview(id));
+    }
+
+    @PostMapping("/interviews")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    @Operation(summary = "创建面谈记录")
+    public ResponseEntity<ApiResponse<PerformanceInterview>> createInterview(@RequestBody Map<String, Object> body,
+                                                                             @RequestHeader("Authorization") String auth) {
+        return ResponseEntity.ok(extService.createInterview(body, getUserId(auth)));
+    }
+
+    @PutMapping("/interviews/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    @Operation(summary = "更新面谈记录")
+    public ResponseEntity<ApiResponse<PerformanceInterview>> updateInterview(@PathVariable Integer id,
+                                                                             @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.updateInterview(id, body));
+    }
+
+    @PostMapping("/interviews/{id}/sign")
+    @Operation(summary = "员工签字确认面谈")
+    public ResponseEntity<ApiResponse<PerformanceInterview>> signInterview(@PathVariable Integer id,
+                                                                           @RequestBody Map<String, Object> body,
+                                                                           @RequestHeader("Authorization") String auth) {
+        return ResponseEntity.ok(extService.signInterview(id, getUserId(auth), (String) body.get("signature")));
+    }
+
+    // ========== PIP 改进计划 ==========
+
+    @GetMapping("/improvement-plans")
+    @Operation(summary = "改进计划列表")
+    public ResponseEntity<ApiResponse<List<ImprovementPlan>>> listImprovementPlans(
+            @RequestParam(required = false) Integer employeeId,
+            @RequestParam(required = false) Integer managerId,
+            @RequestParam(required = false) String status) {
+        return ResponseEntity.ok(extService.listImprovementPlans(employeeId, managerId, status));
+    }
+
+    @GetMapping("/improvement-plans/{id}")
+    @Operation(summary = "改进计划详情")
+    public ResponseEntity<ApiResponse<ImprovementPlan>> getImprovementPlan(@PathVariable Integer id) {
+        return ResponseEntity.ok(extService.getImprovementPlan(id));
+    }
+
+    @PostMapping("/improvement-plans")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    @Operation(summary = "创建改进计划")
+    public ResponseEntity<ApiResponse<ImprovementPlan>> createImprovementPlan(@RequestBody Map<String, Object> body,
+                                                                              @RequestHeader("Authorization") String auth) {
+        return ResponseEntity.ok(extService.createImprovementPlan(body, getUserId(auth)));
+    }
+
+    @PutMapping("/improvement-plans/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    @Operation(summary = "更新改进计划")
+    public ResponseEntity<ApiResponse<ImprovementPlan>> updateImprovementPlan(@PathVariable Integer id,
+                                                                              @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.updateImprovementPlan(id, body));
+    }
+
+    @PostMapping("/improvement-plans/{id}/milestones")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    @Operation(summary = "添加里程碑")
+    public ResponseEntity<ApiResponse<ImprovementPlanMilestone>> addMilestone(@PathVariable Integer id,
+                                                                              @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.addMilestone(id, body));
+    }
+
+    @PutMapping("/improvement-plans/milestones/{milestoneId}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    @Operation(summary = "更新里程碑")
+    public ResponseEntity<ApiResponse<ImprovementPlanMilestone>> updateMilestone(@PathVariable Integer milestoneId,
+                                                                                 @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.updateMilestone(milestoneId, body));
+    }
 }

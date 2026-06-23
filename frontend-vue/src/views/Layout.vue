@@ -18,9 +18,15 @@
           <el-menu-item index="/goal-changes">目标变更</el-menu-item>
           <el-menu-item index="/distribution-rules">分布规则</el-menu-item>
           <el-menu-item index="/distribution-check">结果校准</el-menu-item>
+          <el-menu-item index="/interviews">绩效面谈</el-menu-item>
+          <el-menu-item index="/improvement-plans">PIP计划</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/appeals"><el-icon><Warning /></el-icon>绩效申诉</el-menu-item>
-        <el-menu-item index="/reports"><el-icon><TrendCharts /></el-icon>报表统计</el-menu-item>
+        <el-sub-menu index="/reports">
+          <template #title><el-icon><TrendCharts /></el-icon>报表统计</template>
+          <el-menu-item index="/reports">综合报表</el-menu-item>
+          <el-menu-item index="/performance-archive">绩效档案</el-menu-item>
+        </el-sub-menu>
         <el-menu-item index="/notifications"><el-icon><Bell /></el-icon>消息通知</el-menu-item>
         <el-menu-item index="/audit-logs"><el-icon><Document /></el-icon>审计日志</el-menu-item>
       </el-menu>

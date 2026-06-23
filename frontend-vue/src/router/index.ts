@@ -16,6 +16,9 @@ import DistributionCheckPage from '../views/DistributionCheckPage.vue'
 import AppealPage from '../views/AppealPage.vue'
 import NotificationCenter from '../views/NotificationCenter.vue'
 import AuditLogPage from '../views/AuditLogPage.vue'
+import InterviewPage from '../views/InterviewPage.vue'
+import ImprovementPlanPage from '../views/ImprovementPlanPage.vue'
+import PerformanceArchivePage from '../views/PerformanceArchivePage.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -36,6 +39,9 @@ const routes = [
       { path: 'distribution-rules', component: DistributionRulePage },
       { path: 'distribution-check', component: DistributionCheckPage },
       { path: 'appeals', component: AppealPage },
+      { path: 'interviews', component: InterviewPage },
+      { path: 'improvement-plans', component: ImprovementPlanPage },
+      { path: 'performance-archive', component: PerformanceArchivePage },
       { path: 'notifications', component: NotificationCenter },
       { path: 'audit-logs', component: AuditLogPage },
     ],
