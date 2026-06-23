@@ -17,7 +17,7 @@
         <template #default="{row}">
           <el-button link @click="openDetail(row)">查看</el-button>
           <el-button v-if="canManage" link @click="openEditDialog(row)">编辑</el-button>
-          <el-button v-if="isSelf(row.employeeId) && row.status !== 'SIGNED'" link type="success" @click="openSignDialog(row)">签字</el-button>
+          <el-button v-if="isSelf(row) && row.status !== 'SIGNED'" link type="success" @click="openSignDialog(row)">签字</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -75,8 +75,8 @@ const signature = ref('')
 
 const canManage = computed(() => ['ADMIN', 'HR', 'MANAGER'].includes(auth.user?.role || ''))
 
-function isSelf(employeeId: number) {
-  return auth.user?.id === employeeId
+function isSelf(row: any) {
+  return auth.user?.id === row.employee?.user?.id
 }
 
 async function fetchData() {

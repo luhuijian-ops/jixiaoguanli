@@ -2,6 +2,7 @@ package com.hr.performance.controller;
 
 import com.hr.performance.dto.ApiResponse;
 import com.hr.performance.entity.*;
+import com.hr.performance.repository.EmployeeRepository;
 import com.hr.performance.service.ExtensionService;
 import com.hr.performance.util.JwtUtil;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,10 +21,36 @@ import java.util.Map;
 public class ExtensionController {
 
     @Autowired private ExtensionService extService;
+    @Autowired private EmployeeRepository empRepo;
     @Autowired private JwtUtil jwtUtil;
 
     private Integer getUserId(String auth) {
         return jwtUtil.getUserId(auth.substring(7));
+    }
+
+    private Integer getCurrentEmployeeId(String auth) {
+        Integer userId = jwtUtil.getUserId(auth.substring(7));
+        return empRepo.findByUserId(userId).map(Employee::getId).orElse(null);
+    }
+
+    private String getRole(String auth) {
+        return jwtUtil.getRole(auth.substring(7));
+    }
+
+    private boolean canViewEmployee(String auth, Integer employeeId) {
+        String role = getRole(auth);
+        if ("ADMIN".equals(role) || "HR".equals(role)) return true;
+        Integer currentEmployeeId = getCurrentEmployeeId(auth);
+        if (currentEmployeeId == null) return false;
+        if ("EMPLOYEE".equals(role)) return currentEmployeeId.equals(employeeId);
+        if ("MANAGER".equals(role)) {
+            Employee manager = empRepo.findById(currentEmployeeId).orElse(null);
+            Employee target = empRepo.findById(employeeId).orElse(null);
+            if (manager == null || target == null) return false;
+            return currentEmployeeId.equals(target.getManagerId())
+                    || (manager.getManagedDepartment() != null && manager.getManagedDepartment().getId().equals(target.getDepartmentId()));
+        }
+        return false;
     }
 
     // ========== 指标库 ==========
@@ -173,17 +200,35 @@ public class ExtensionController {
             @RequestParam(required = false) Integer cycleId,
             @RequestParam(required = false) Integer interviewerId,
             @RequestHeader("Authorization") String auth) {
-        String role = jwtUtil.getRole(auth.substring(7));
+        String role = getRole(auth);
         if ("EMPLOYEE".equals(role)) {
-            // TODO: 仅允许查看自己的面谈记录
+            employeeId = getCurrentEmployeeId(auth);
+            if (employeeId == null) {
+                return ResponseEntity.ok(ApiResponse.ok(java.util.Collections.emptyList()));
+            }
         }
         return ResponseEntity.ok(extService.listInterviews(employeeId, cycleId, interviewerId));
     }
 
     @GetMapping("/interviews/{id}")
     @Operation(summary = "面谈记录详情")
-    public ResponseEntity<ApiResponse<PerformanceInterview>> getInterview(@PathVariable Integer id) {
-        return ResponseEntity.ok(extService.getInterview(id));
+    public ResponseEntity<ApiResponse<PerformanceInterview>> getInterview(@PathVariable Integer id,
+                                                                          @RequestHeader("Authorization") String auth) {
+        ApiResponse<PerformanceInterview> resp = extService.getInterview(id);
+        PerformanceInterview interview = resp.getData();
+        if (interview == null) return ResponseEntity.ok(resp);
+        Integer currentEmployeeId = getCurrentEmployeeId(auth);
+        String role = getRole(auth);
+        boolean isAdminOrHr = "ADMIN".equals(role) || "HR".equals(role);
+        boolean isManager = "MANAGER".equals(role);
+        boolean isParticipant = currentEmployeeId != null &&
+                (currentEmployeeId.equals(interview.getEmployeeId()) || currentEmployeeId.equals(interview.getInterviewerId()));
+        boolean canView = isAdminOrHr || isParticipant ||
+                (isManager && canViewEmployee(auth, interview.getEmployeeId()));
+        if (!canView) {
+            return ResponseEntity.ok(ApiResponse.fail("无权查看该面谈记录"));
+        }
+        return ResponseEntity.ok(resp);
     }
 
     @PostMapping("/interviews")
@@ -203,11 +248,12 @@ public class ExtensionController {
     }
 
     @PostMapping("/interviews/{id}/sign")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER','EMPLOYEE')")
     @Operation(summary = "员工签字确认面谈")
     public ResponseEntity<ApiResponse<PerformanceInterview>> signInterview(@PathVariable Integer id,
                                                                            @RequestBody Map<String, Object> body,
                                                                            @RequestHeader("Authorization") String auth) {
-        return ResponseEntity.ok(extService.signInterview(id, getUserId(auth), (String) body.get("signature")));
+        return ResponseEntity.ok(extService.signInterview(id, getCurrentEmployeeId(auth), (String) body.get("signature")));
     }
 
     // ========== PIP 改进计划 ==========
@@ -217,14 +263,36 @@ public class ExtensionController {
     public ResponseEntity<ApiResponse<List<ImprovementPlan>>> listImprovementPlans(
             @RequestParam(required = false) Integer employeeId,
             @RequestParam(required = false) Integer managerId,
-            @RequestParam(required = false) String status) {
+            @RequestParam(required = false) String status,
+            @RequestHeader("Authorization") String auth) {
+        String role = getRole(auth);
+        if ("EMPLOYEE".equals(role)) {
+            employeeId = getCurrentEmployeeId(auth);
+            if (employeeId == null) {
+                return ResponseEntity.ok(ApiResponse.ok(java.util.Collections.emptyList()));
+            }
+        }
         return ResponseEntity.ok(extService.listImprovementPlans(employeeId, managerId, status));
     }
 
     @GetMapping("/improvement-plans/{id}")
     @Operation(summary = "改进计划详情")
-    public ResponseEntity<ApiResponse<ImprovementPlan>> getImprovementPlan(@PathVariable Integer id) {
-        return ResponseEntity.ok(extService.getImprovementPlan(id));
+    public ResponseEntity<ApiResponse<ImprovementPlan>> getImprovementPlan(@PathVariable Integer id,
+                                                                             @RequestHeader("Authorization") String auth) {
+        ApiResponse<ImprovementPlan> resp = extService.getImprovementPlan(id);
+        ImprovementPlan plan = resp.getData();
+        if (plan == null) return ResponseEntity.ok(resp);
+        Integer currentEmployeeId = getCurrentEmployeeId(auth);
+        String role = getRole(auth);
+        boolean isAdminOrHr = "ADMIN".equals(role) || "HR".equals(role);
+        boolean isParticipant = currentEmployeeId != null &&
+                (currentEmployeeId.equals(plan.getEmployeeId()) || currentEmployeeId.equals(plan.getManagerId()));
+        boolean canView = isAdminOrHr || isParticipant ||
+                ("MANAGER".equals(role) && canViewEmployee(auth, plan.getEmployeeId()));
+        if (!canView) {
+            return ResponseEntity.ok(ApiResponse.fail("无权查看该改进计划"));
+        }
+        return ResponseEntity.ok(resp);
     }
 
     @PostMapping("/improvement-plans")

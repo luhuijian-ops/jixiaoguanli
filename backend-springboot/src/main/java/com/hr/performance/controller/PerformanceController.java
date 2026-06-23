@@ -29,6 +29,22 @@ public class PerformanceController {
         return empRepo.findByUserId(userId).map(Employee::getId).orElse(null);
     }
 
+    private boolean canViewEmployee(String auth, Integer employeeId) {
+        String role = jwtUtil.getRole(auth.substring(7));
+        if ("ADMIN".equals(role) || "HR".equals(role)) return true;
+        Integer currentEmployeeId = getCurrentEmployeeId(auth);
+        if (currentEmployeeId == null) return false;
+        if ("EMPLOYEE".equals(role)) return currentEmployeeId.equals(employeeId);
+        if ("MANAGER".equals(role)) {
+            Employee manager = empRepo.findById(currentEmployeeId).orElse(null);
+            Employee target = empRepo.findById(employeeId).orElse(null);
+            if (manager == null || target == null) return false;
+            return currentEmployeeId.equals(target.getManagerId())
+                    || (manager.getManagedDepartment() != null && manager.getManagedDepartment().getId().equals(target.getDepartmentId()));
+        }
+        return false;
+    }
+
     @GetMapping("/cycles")
     public ResponseEntity<ApiResponse<List<PerformanceCycle>>> listCycles() {
         return ResponseEntity.ok(perfService.listCycles());
@@ -147,13 +163,23 @@ public class PerformanceController {
 
     @GetMapping("/performance-archive/{employeeId}")
     @Operation(summary = "绩效档案")
-    public ResponseEntity<ApiResponse<PerformanceArchiveDto>> getPerformanceArchive(@PathVariable Integer employeeId) {
+    public ResponseEntity<ApiResponse<PerformanceArchiveDto>> getPerformanceArchive(
+            @PathVariable Integer employeeId,
+            @RequestHeader("Authorization") String auth) {
+        if (!canViewEmployee(auth, employeeId)) {
+            return ResponseEntity.ok(ApiResponse.fail("无权查看该员工的绩效档案"));
+        }
         return ResponseEntity.ok(perfService.getPerformanceArchive(employeeId));
     }
 
     @GetMapping("/performance-archive/{employeeId}/trend")
     @Operation(summary = "绩效趋势")
-    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPerformanceTrend(@PathVariable Integer employeeId) {
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> getPerformanceTrend(
+            @PathVariable Integer employeeId,
+            @RequestHeader("Authorization") String auth) {
+        if (!canViewEmployee(auth, employeeId)) {
+            return ResponseEntity.ok(ApiResponse.fail("无权查看该员工的绩效趋势"));
+        }
         return ResponseEntity.ok(perfService.getPerformanceTrend(employeeId));
     }
 }

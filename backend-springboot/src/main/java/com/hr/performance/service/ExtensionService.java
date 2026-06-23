@@ -276,7 +276,8 @@ public class ExtensionService {
 
     @Transactional
     public ApiResponse<PerformanceInterview> createInterview(Map<String, Object> body, Integer interviewerId) {
-        Integer resultId = ((Number) body.get("resultId")).intValue();
+        Integer resultId = toInt(body.get("resultId"));
+        if (resultId == null) throw new RuntimeException("resultId 不能为空");
         PerformanceResult result = resultRepo.findById(resultId)
                 .orElseThrow(() -> new RuntimeException("考核结果不存在"));
         PerformanceInterview interview = new PerformanceInterview();
@@ -285,9 +286,9 @@ public class ExtensionService {
         interview.setCycleId(result.getCycleId());
         interview.setInterviewerId(interviewerId);
         interview.setInterviewTime(parseDateTime(body.get("interviewTime")));
-        interview.setLocation((String) body.get("location"));
-        interview.setContent((String) body.get("content"));
-        interview.setImprovements((String) body.get("improvements"));
+        interview.setLocation(truncate((String) body.get("location"), 200));
+        interview.setContent(truncate((String) body.get("content"), 2000));
+        interview.setImprovements(truncate((String) body.get("improvements"), 2000));
         interview.setStatus("PLANNED");
         PerformanceInterview saved = interviewRepo.save(interview);
         return ApiResponse.ok(saved, "创建成功");
@@ -298,9 +299,9 @@ public class ExtensionService {
         PerformanceInterview interview = interviewRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("面谈记录不存在"));
         if (body.get("interviewTime") != null) interview.setInterviewTime(parseDateTime(body.get("interviewTime")));
-        if (body.get("location") != null) interview.setLocation((String) body.get("location"));
-        if (body.get("content") != null) interview.setContent((String) body.get("content"));
-        if (body.get("improvements") != null) interview.setImprovements((String) body.get("improvements"));
+        if (body.get("location") != null) interview.setLocation(truncate((String) body.get("location"), 200));
+        if (body.get("content") != null) interview.setContent(truncate((String) body.get("content"), 2000));
+        if (body.get("improvements") != null) interview.setImprovements(truncate((String) body.get("improvements"), 2000));
         if (body.get("status") != null) interview.setStatus((String) body.get("status"));
         return ApiResponse.ok(interviewRepo.save(interview), "更新成功");
     }
@@ -309,10 +310,13 @@ public class ExtensionService {
     public ApiResponse<PerformanceInterview> signInterview(Integer id, Integer employeeId, String signature) {
         PerformanceInterview interview = interviewRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("面谈记录不存在"));
-        if (!interview.getEmployeeId().equals(employeeId)) {
+        if (employeeId == null || !interview.getEmployeeId().equals(employeeId)) {
             throw new RuntimeException("只能签署自己的面谈记录");
         }
-        interview.setEmployeeSignature(signature);
+        if (signature == null || signature.isBlank()) {
+            throw new RuntimeException("签字内容不能为空");
+        }
+        interview.setEmployeeSignature(truncate(signature, 200));
         interview.setSignatureTime(LocalDateTime.now());
         interview.setStatus("SIGNED");
         return ApiResponse.ok(interviewRepo.save(interview), "签字确认成功");
@@ -336,17 +340,22 @@ public class ExtensionService {
 
     @Transactional
     public ApiResponse<ImprovementPlan> createImprovementPlan(Map<String, Object> body, Integer managerId) {
-        Integer resultId = ((Number) body.get("resultId")).intValue();
+        Integer resultId = toInt(body.get("resultId"));
+        if (resultId == null) throw new RuntimeException("resultId 不能为空");
         PerformanceResult result = resultRepo.findById(resultId)
                 .orElseThrow(() -> new RuntimeException("考核结果不存在"));
+        LocalDateTime startDate = parseDateTime(body.get("startDate"));
+        LocalDateTime endDate = parseDateTime(body.get("endDate"));
+        if (startDate == null || endDate == null) throw new RuntimeException("开始日期和结束日期不能为空");
+        if (!endDate.isAfter(startDate)) throw new RuntimeException("结束日期必须晚于开始日期");
         ImprovementPlan plan = new ImprovementPlan();
         plan.setResultId(resultId);
         plan.setEmployeeId(result.getEmployeeId());
         plan.setCycleId(result.getCycleId());
         plan.setManagerId(managerId);
-        plan.setStartDate(parseDateTime(body.get("startDate")));
-        plan.setEndDate(parseDateTime(body.get("endDate")));
-        plan.setGoalDescription((String) body.get("goalDescription"));
+        plan.setStartDate(startDate);
+        plan.setEndDate(endDate);
+        plan.setGoalDescription(truncate((String) body.get("goalDescription"), 2000));
         plan.setStatus("IN_PROGRESS");
         ImprovementPlan saved = improvementPlanRepo.save(plan);
         return ApiResponse.ok(saved, "创建成功");
@@ -358,7 +367,10 @@ public class ExtensionService {
                 .orElseThrow(() -> new RuntimeException("改进计划不存在"));
         if (body.get("startDate") != null) plan.setStartDate(parseDateTime(body.get("startDate")));
         if (body.get("endDate") != null) plan.setEndDate(parseDateTime(body.get("endDate")));
-        if (body.get("goalDescription") != null) plan.setGoalDescription((String) body.get("goalDescription"));
+        if (plan.getStartDate() != null && plan.getEndDate() != null && !plan.getEndDate().isAfter(plan.getStartDate())) {
+            throw new RuntimeException("结束日期必须晚于开始日期");
+        }
+        if (body.get("goalDescription") != null) plan.setGoalDescription(truncate((String) body.get("goalDescription"), 2000));
         if (body.get("status") != null) plan.setStatus((String) body.get("status"));
         return ApiResponse.ok(improvementPlanRepo.save(plan), "更新成功");
     }
@@ -367,10 +379,12 @@ public class ExtensionService {
     public ApiResponse<ImprovementPlanMilestone> addMilestone(Integer planId, Map<String, Object> body) {
         ImprovementPlan plan = improvementPlanRepo.findById(planId)
                 .orElseThrow(() -> new RuntimeException("改进计划不存在"));
+        String title = (String) body.get("title");
+        if (title == null || title.isBlank()) throw new RuntimeException("里程碑标题不能为空");
         ImprovementPlanMilestone milestone = new ImprovementPlanMilestone();
         milestone.setPlanId(planId);
-        milestone.setTitle((String) body.get("title"));
-        milestone.setDescription((String) body.get("description"));
+        milestone.setTitle(truncate(title, 200));
+        milestone.setDescription(truncate((String) body.get("description"), 1000));
         milestone.setDueDate(parseDateTime(body.get("dueDate")));
         return ApiResponse.ok(milestoneRepo.save(milestone), "里程碑添加成功");
     }
@@ -379,8 +393,12 @@ public class ExtensionService {
     public ApiResponse<ImprovementPlanMilestone> updateMilestone(Integer milestoneId, Map<String, Object> body) {
         ImprovementPlanMilestone milestone = milestoneRepo.findById(milestoneId)
                 .orElseThrow(() -> new RuntimeException("里程碑不存在"));
-        if (body.get("title") != null) milestone.setTitle((String) body.get("title"));
-        if (body.get("description") != null) milestone.setDescription((String) body.get("description"));
+        if (body.get("title") != null) {
+            String title = (String) body.get("title");
+            if (title.isBlank()) throw new RuntimeException("里程碑标题不能为空");
+            milestone.setTitle(truncate(title, 200));
+        }
+        if (body.get("description") != null) milestone.setDescription(truncate((String) body.get("description"), 1000));
         if (body.get("dueDate") != null) milestone.setDueDate(parseDateTime(body.get("dueDate")));
         if (body.get("status") != null) {
             String status = (String) body.get("status");
@@ -391,15 +409,34 @@ public class ExtensionService {
                 milestone.setCompletedAt(null);
             }
         }
-        if (body.get("comment") != null) milestone.setComment((String) body.get("comment"));
+        if (body.get("comment") != null) milestone.setComment(truncate((String) body.get("comment"), 1000));
         return ApiResponse.ok(milestoneRepo.save(milestone), "更新成功");
     }
 
     private LocalDateTime parseDateTime(Object value) {
         if (value == null) return null;
         if (value instanceof LocalDateTime) return (LocalDateTime) value;
-        String s = value.toString();
-        if (s.length() == 10) s = s + "T00:00:00";
-        return LocalDateTime.parse(s);
+        try {
+            String s = value.toString();
+            if (s.length() == 10) s = s + "T00:00:00";
+            return LocalDateTime.parse(s);
+        } catch (Exception e) {
+            throw new RuntimeException("日期格式无效: " + value);
+        }
+    }
+
+    private Integer toInt(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number n) return n.intValue();
+        try {
+            return Integer.parseInt(value.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) return null;
+        return value.length() > maxLength ? value.substring(0, maxLength) : value;
     }
 }
