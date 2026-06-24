@@ -14,6 +14,7 @@
         <el-sub-menu index="/performance">
           <template #title><el-icon><Trophy /></el-icon>绩效考核</template>
           <el-menu-item index="/performance">周期与目标</el-menu-item>
+          <el-menu-item index="/assessment-templates">考核模板</el-menu-item>
           <el-menu-item index="/kpi-templates">指标库</el-menu-item>
           <el-menu-item index="/goal-changes">目标变更</el-menu-item>
           <el-menu-item index="/distribution-rules">分布规则</el-menu-item>
@@ -26,9 +27,19 @@
           <template #title><el-icon><TrendCharts /></el-icon>报表统计</template>
           <el-menu-item index="/reports">综合报表</el-menu-item>
           <el-menu-item index="/performance-archive">绩效档案</el-menu-item>
+          <el-menu-item index="/talent-grid">人才九宫格</el-menu-item>
+          <el-menu-item index="/trend-analysis">个人趋势分析</el-menu-item>
+          <el-menu-item index="/turnover-risks">离职风险预警</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/notifications"><el-icon><Bell /></el-icon>消息通知</el-menu-item>
         <el-menu-item index="/audit-logs"><el-icon><Document /></el-icon>审计日志</el-menu-item>
+        <el-sub-menu index="/system" v-if="isAdminOrHr">
+          <template #title><el-icon><Setting /></el-icon>系统管理</template>
+          <el-menu-item index="/data-permissions">数据权限</el-menu-item>
+          <el-menu-item index="/evaluation-weights">评价权重</el-menu-item>
+          <el-menu-item index="/bonus-configs">奖金/调薪</el-menu-item>
+        </el-sub-menu>
+        <el-menu-item index="/calibration-meetings"><el-icon><DataAnalysis /></el-icon>校准会议</el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
@@ -56,12 +67,15 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { UserFilled } from '@element-plus/icons-vue'
+import { computed } from 'vue'
+import { UserFilled, Setting } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 auth.fetchMe()
+
+const isAdminOrHr = computed(() => auth.user?.role === 'ADMIN' || auth.user?.role === 'HR')
 
 function handleCommand(cmd: string) {
   if (cmd === 'logout') {

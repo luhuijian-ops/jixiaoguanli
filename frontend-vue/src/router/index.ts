@@ -19,6 +19,14 @@ import AuditLogPage from '../views/AuditLogPage.vue'
 import InterviewPage from '../views/InterviewPage.vue'
 import ImprovementPlanPage from '../views/ImprovementPlanPage.vue'
 import PerformanceArchivePage from '../views/PerformanceArchivePage.vue'
+import TalentGridPage from '../views/TalentGridPage.vue'
+import TrendAnalysisPage from '../views/TrendAnalysisPage.vue'
+import TurnoverRiskPage from '../views/TurnoverRiskPage.vue'
+import DataPermissionPage from '../views/DataPermissionPage.vue'
+import EvaluationWeightPage from '../views/EvaluationWeightPage.vue'
+import AssessmentTemplatePage from '../views/AssessmentTemplatePage.vue'
+import CalibrationMeetingPage from '../views/CalibrationMeetingPage.vue'
+import BonusConfigPage from '../views/BonusConfigPage.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -42,8 +50,16 @@ const routes = [
       { path: 'interviews', component: InterviewPage },
       { path: 'improvement-plans', component: ImprovementPlanPage },
       { path: 'performance-archive', component: PerformanceArchivePage },
+      { path: 'talent-grid', component: TalentGridPage },
+      { path: 'trend-analysis', component: TrendAnalysisPage },
+      { path: 'turnover-risks', component: TurnoverRiskPage },
       { path: 'notifications', component: NotificationCenter },
       { path: 'audit-logs', component: AuditLogPage },
+      { path: 'data-permissions', component: DataPermissionPage },
+      { path: 'evaluation-weights', component: EvaluationWeightPage },
+      { path: 'assessment-templates', component: AssessmentTemplatePage },
+      { path: 'calibration-meetings', component: CalibrationMeetingPage },
+      { path: 'bonus-configs', component: BonusConfigPage },
     ],
   },
 ]

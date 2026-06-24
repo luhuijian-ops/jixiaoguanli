@@ -31,6 +31,9 @@ public class PerformanceCycle {
     @Column(nullable = false, length = 20)
     private String status = "DRAFT";
 
+    @Column(name = "midReviewTriggered")
+    private Boolean midReviewTriggered = false;
+
     @Column(length = 500)
     private String description;
 

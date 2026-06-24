@@ -6,6 +6,7 @@ import com.hr.performance.dto.PerformanceArchiveDto;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.EmployeeRepository;
 import com.hr.performance.service.PerformanceService;
+import com.hr.performance.service.PermissionService;
 import com.hr.performance.util.JwtUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ public class PerformanceController {
     @Autowired private PerformanceService perfService;
     @Autowired private EmployeeRepository empRepo;
     @Autowired private JwtUtil jwtUtil;
+    @Autowired private PermissionService permissionService;
 
     private Integer getCurrentEmployeeId(String auth) {
         Integer userId = jwtUtil.getUserId(auth.substring(7));
@@ -30,19 +32,8 @@ public class PerformanceController {
     }
 
     private boolean canViewEmployee(String auth, Integer employeeId) {
-        String role = jwtUtil.getRole(auth.substring(7));
-        if ("ADMIN".equals(role) || "HR".equals(role)) return true;
-        Integer currentEmployeeId = getCurrentEmployeeId(auth);
-        if (currentEmployeeId == null) return false;
-        if ("EMPLOYEE".equals(role)) return currentEmployeeId.equals(employeeId);
-        if ("MANAGER".equals(role)) {
-            Employee manager = empRepo.findById(currentEmployeeId).orElse(null);
-            Employee target = empRepo.findById(employeeId).orElse(null);
-            if (manager == null || target == null) return false;
-            return currentEmployeeId.equals(target.getManagerId())
-                    || (manager.getManagedDepartment() != null && manager.getManagedDepartment().getId().equals(target.getDepartmentId()));
-        }
-        return false;
+        return permissionService.canViewEmployee(jwtUtil.getUserId(auth.substring(7)),
+                jwtUtil.getRole(auth.substring(7)), employeeId);
     }
 
     @GetMapping("/cycles")

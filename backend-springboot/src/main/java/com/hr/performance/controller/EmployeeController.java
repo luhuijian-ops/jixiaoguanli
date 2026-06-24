@@ -4,6 +4,7 @@ import com.hr.performance.dto.ApiResponse;
 import com.hr.performance.dto.PageResponse;
 import com.hr.performance.entity.*;
 import com.hr.performance.service.EmployeeService;
+import com.hr.performance.util.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,14 +18,18 @@ import java.util.Map;
 public class EmployeeController {
 
     @Autowired private EmployeeService empService;
+    @Autowired private JwtUtil jwtUtil;
 
     @GetMapping("/employees")
     public ResponseEntity<ApiResponse<PageResponse<Employee>>> list(
             @RequestParam(required = false) Integer departmentId,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int pageSize) {
-        return ResponseEntity.ok(empService.list(departmentId, keyword, page, pageSize));
+            @RequestParam(defaultValue = "20") int pageSize,
+            @RequestHeader("Authorization") String auth) {
+        String role = jwtUtil.getRole(auth.substring(7));
+        Integer userId = jwtUtil.getUserId(auth.substring(7));
+        return ResponseEntity.ok(empService.list(departmentId, keyword, page, pageSize, userId, role));
     }
 
     @GetMapping("/employees/{id}")

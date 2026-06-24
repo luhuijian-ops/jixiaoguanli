@@ -4,6 +4,7 @@ import com.hr.performance.dto.ApiResponse;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.EmployeeRepository;
 import com.hr.performance.service.ExtensionService;
+import com.hr.performance.service.PermissionService;
 import com.hr.performance.util.JwtUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,7 +23,9 @@ public class ExtensionController {
 
     @Autowired private ExtensionService extService;
     @Autowired private EmployeeRepository empRepo;
+    @Autowired private EvaluationRepository evaluationRepo;
     @Autowired private JwtUtil jwtUtil;
+    @Autowired private PermissionService permissionService;
 
     private Integer getUserId(String auth) {
         return jwtUtil.getUserId(auth.substring(7));
@@ -38,19 +41,7 @@ public class ExtensionController {
     }
 
     private boolean canViewEmployee(String auth, Integer employeeId) {
-        String role = getRole(auth);
-        if ("ADMIN".equals(role) || "HR".equals(role)) return true;
-        Integer currentEmployeeId = getCurrentEmployeeId(auth);
-        if (currentEmployeeId == null) return false;
-        if ("EMPLOYEE".equals(role)) return currentEmployeeId.equals(employeeId);
-        if ("MANAGER".equals(role)) {
-            Employee manager = empRepo.findById(currentEmployeeId).orElse(null);
-            Employee target = empRepo.findById(employeeId).orElse(null);
-            if (manager == null || target == null) return false;
-            return currentEmployeeId.equals(target.getManagerId())
-                    || (manager.getManagedDepartment() != null && manager.getManagedDepartment().getId().equals(target.getDepartmentId()));
-        }
-        return false;
+        return permissionService.canViewEmployee(getUserId(auth), getRole(auth), employeeId);
     }
 
     // ========== 指标库 ==========
@@ -325,5 +316,115 @@ public class ExtensionController {
     public ResponseEntity<ApiResponse<ImprovementPlanMilestone>> updateMilestone(@PathVariable Integer milestoneId,
                                                                                  @RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(extService.updateMilestone(milestoneId, body));
+    }
+
+    // ========== 匿名评价（功能 #2） ==========
+
+    /**
+     * 评价查询列表（按被评人过滤），匿名评价的 reviewer 信息自动脱敏。
+     * 评价写入时通过 evaluateeId/evaluatorId/cycleId/type 唯一约束去重；前端提交时可携带 anonymous 字段。
+     */
+    @GetMapping("/evaluations/by-evaluatee/{evaluateeId}")
+    @Operation(summary = "按被评人查询评价（含匿名脱敏）")
+    public ResponseEntity<ApiResponse<List<Evaluation>>> listEvaluationsByEvaluatee(
+            @PathVariable Integer evaluateeId,
+            @RequestHeader("Authorization") String auth) {
+        List<Evaluation> list = new java.util.ArrayList<>(
+                evaluationRepo.findByEvaluateeId(evaluateeId));
+        extService.maskAnonymousEvaluations(list, getUserId(auth), getRole(auth));
+        return ResponseEntity.ok(ApiResponse.ok(list));
+    }
+
+    // ========== 中期回顾提醒（功能 #17） ==========
+
+    @PostMapping("/cycles/{cycleId}/trigger-mid-review")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "手动触发中期回顾通知")
+    public ResponseEntity<ApiResponse<Integer>> triggerMidCycleReview(@PathVariable Integer cycleId) {
+        return ResponseEntity.ok(extService.triggerMidCycleReview(cycleId));
+    }
+
+    @PostMapping("/cycles/auto-trigger-mid-reviews")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "扫描并自动触发所有符合条件周期的中期回顾")
+    public ResponseEntity<ApiResponse<Integer>> autoTriggerMidCycleReviews() {
+        int n = extService.autoTriggerMidCycleReviews();
+        return ResponseEntity.ok(ApiResponse.ok(n, "已自动触发 " + n + " 个周期的中期回顾"));
+    }
+
+    // ========== 绩效校准会议（功能 #5） ==========
+
+    @GetMapping("/calibration-meetings")
+    @Operation(summary = "校准会议列表")
+    public ResponseEntity<ApiResponse<List<CalibrationMeeting>>> listCalibrationMeetings(
+            @RequestParam(required = false) Integer cycleId,
+            @RequestParam(required = false) Integer departmentId,
+            @RequestParam(required = false) Integer hostUserId) {
+        return ResponseEntity.ok(extService.listCalibrationMeetings(cycleId, departmentId, hostUserId));
+    }
+
+    @PostMapping("/calibration-meetings")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "创建校准会议")
+    public ResponseEntity<ApiResponse<CalibrationMeeting>> createCalibrationMeeting(
+            @RequestBody Map<String, Object> body,
+            @RequestHeader("Authorization") String auth) {
+        return ResponseEntity.ok(extService.createCalibrationMeeting(body, getUserId(auth)));
+    }
+
+    @PutMapping("/calibration-meetings/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "更新校准会议")
+    public ResponseEntity<ApiResponse<CalibrationMeeting>> updateCalibrationMeeting(
+            @PathVariable Integer id, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.updateCalibrationMeeting(id, body));
+    }
+
+    @GetMapping("/calibration-meetings/{id}/records")
+    @Operation(summary = "校准会议明细列表")
+    public ResponseEntity<ApiResponse<List<CalibrationRecord>>> listCalibrationRecords(@PathVariable Integer id) {
+        return ResponseEntity.ok(extService.listCalibrationRecords(id));
+    }
+
+    @PostMapping("/calibration-meetings/{id}/records")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "提交/更新校准记录")
+    public ResponseEntity<ApiResponse<CalibrationRecord>> upsertCalibrationRecord(
+            @PathVariable Integer id, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.upsertCalibrationRecord(id, body));
+    }
+
+    // ========== 奖金 / 调薪关联（功能 #8） ==========
+
+    @GetMapping("/grade-bonus-configs")
+    @Operation(summary = "奖金/调薪配置列表（周期配置 + 全局默认合并）")
+    public ResponseEntity<ApiResponse<List<GradeBonusConfig>>> listGradeBonusConfigs(
+            @RequestParam(required = false) Integer cycleId) {
+        return ResponseEntity.ok(extService.listGradeBonusConfigs(cycleId));
+    }
+
+    @PostMapping("/grade-bonus-configs")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "保存/更新奖金/调薪配置")
+    public ResponseEntity<ApiResponse<GradeBonusConfig>> upsertGradeBonusConfig(@RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(extService.upsertGradeBonusConfig(body));
+    }
+
+    @DeleteMapping("/grade-bonus-configs/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    @Operation(summary = "删除奖金/调薪配置")
+    public ResponseEntity<ApiResponse<Void>> deleteGradeBonusConfig(@PathVariable Integer id) {
+        return ResponseEntity.ok(extService.deleteGradeBonusConfig(id));
+    }
+
+    @GetMapping("/compensation/calculate")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER','EMPLOYEE')")
+    @Operation(summary = "根据绩效等级计算奖金/调薪预估")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> calculateCompensation(
+            @RequestParam Integer employeeId,
+            @RequestParam Integer cycleId,
+            @RequestParam(required = false) Double baseSalary,
+            @RequestParam(required = false) Double baseBonus) {
+        return ResponseEntity.ok(extService.calculateCompensation(employeeId, cycleId, baseSalary, baseBonus));
     }
 }

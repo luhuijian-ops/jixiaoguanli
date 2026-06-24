@@ -37,6 +37,9 @@ public class Employee {
     @Column(name = "managerId")
     private Integer managerId;
 
+    @Column(name = "potentialScore")
+    private Double potentialScore;
+
     @OneToOne
     @JoinColumn(name = "userId", insertable = false, updatable = false)
     private User user;

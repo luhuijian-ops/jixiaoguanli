@@ -439,4 +439,223 @@ public class ExtensionService {
         if (value == null) return null;
         return value.length() > maxLength ? value.substring(0, maxLength) : value;
     }
+
+    // ========== 匿名评价（功能 #2） ==========
+
+    /**
+     * 评价查询时，对匿名评价（PEER/SUBORDINATE 类型且 anonymous=true）的 reviewer 信息脱敏。
+     * 仅 ADMIN/HR/被评人本人（evaluatee）可见 reviewer 真实身份。
+     */
+    public List<Evaluation> maskAnonymousEvaluations(List<Evaluation> evaluations, Integer viewerUserId, String viewerRole) {
+        if (evaluations == null) return null;
+        boolean isPrivileged = "ADMIN".equalsIgnoreCase(viewerRole) || "HR".equalsIgnoreCase(viewerRole);
+        for (Evaluation e : evaluations) {
+            boolean isSubject = viewerUserId != null && e.getEvaluateeId() != null
+                    && empRepo.findById(e.getEvaluateeId())
+                    .map(emp -> viewerUserId.equals(emp.getUserId())).orElse(false);
+            boolean shouldMask = Boolean.TRUE.equals(e.getAnonymous())
+                    && ("PEER".equalsIgnoreCase(e.getType()) || "SUBORDINATE".equalsIgnoreCase(e.getType()))
+                    && !isPrivileged && !isSubject;
+            if (shouldMask) {
+                e.setEvaluatorId(null);
+                e.setEvaluator(null);
+            }
+        }
+        return evaluations;
+    }
+
+    // ========== 中期回顾提醒（功能 #17） ==========
+
+    /**
+     * 对单个考核周期触发中期回顾：向所有在职员工发送提醒通知，并将 midReviewTriggered 置为 true。
+     */
+    @Transactional
+    public ApiResponse<Integer> triggerMidCycleReview(Integer cycleId) {
+        PerformanceCycle cycle = cycleRepo.findById(cycleId)
+                .orElseThrow(() -> new RuntimeException("考核周期不存在"));
+        if (Boolean.TRUE.equals(cycle.getMidReviewTriggered())) {
+            return ApiResponse.ok(0, "该周期已触发过中期回顾");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        // 仅在周期已过 40% 且未结束时触发（手动调用不再校验进度）
+        if (cycle.getEndDate() != null && now.isAfter(cycle.getEndDate())) {
+            return ApiResponse.error("考核周期已结束，无需触发中期回顾");
+        }
+        List<Employee> employees = empRepo.findAll();
+        int count = 0;
+        for (Employee e : employees) {
+            if (e.getUserId() != null && Boolean.TRUE.equals(e.getActive())) {
+                String title = "考核中期回顾提醒";
+                String content = "考核周期【" + cycle.getName() + "】已进行过半，请登录系统进行中期目标回顾与进展更新。";
+                sendNotification(e.getUserId(), "MID_CYCLE_REVIEW", title, content, cycleId, "PERFORMANCE_CYCLE");
+                count++;
+            }
+        }
+        cycle.setMidReviewTriggered(true);
+        cycleRepo.save(cycle);
+        return ApiResponse.ok(count, "已向 " + count + " 位员工发送中期回顾提醒");
+    }
+
+    /** 自动扫描所有 ACTIVE 周期：处于进度 40%-80% 且未触发过的，自动触发。 */
+    @Transactional
+    public int autoTriggerMidCycleReviews() {
+        List<PerformanceCycle> activeCycles = cycleRepo.findByStatusIn(java.util.List.of("ACTIVE", "IN_PROGRESS"));
+        LocalDateTime now = LocalDateTime.now();
+        int triggered = 0;
+        for (PerformanceCycle c : activeCycles) {
+            if (Boolean.TRUE.equals(c.getMidReviewTriggered())) continue;
+            if (c.getStartDate() == null || c.getEndDate() == null) continue;
+            double totalDays = java.time.Duration.between(c.getStartDate(), c.getEndDate()).toDays();
+            double elapsedDays = java.time.Duration.between(c.getStartDate(), now).toDays();
+            if (totalDays <= 0) continue;
+            double progress = elapsedDays / totalDays;
+            if (progress >= 0.4 && progress <= 0.8) {
+                triggerMidCycleReview(c.getId());
+                triggered++;
+            }
+        }
+        return triggered;
+    }
+
+    // ========== 绩效校准会议（功能 #5） ==========
+
+    public ApiResponse<List<CalibrationMeeting>> listCalibrationMeetings(Integer cycleId, Integer departmentId, Integer hostUserId) {
+        List<CalibrationMeeting> list;
+        if (cycleId != null) list = calibrationMeetingRepo.findByCycleId(cycleId);
+        else if (departmentId != null) list = calibrationMeetingRepo.findByDepartmentId(departmentId);
+        else if (hostUserId != null) list = calibrationMeetingRepo.findByHostUserId(hostUserId);
+        else list = calibrationMeetingRepo.findAll();
+        return ApiResponse.ok(list);
+    }
+
+    @Transactional
+    public ApiResponse<CalibrationMeeting> createCalibrationMeeting(Map<String, Object> body, Integer hostUserId) {
+        CalibrationMeeting m = new CalibrationMeeting();
+        m.setCycleId(((Number) body.get("cycleId")).intValue());
+        m.setDepartmentId(body.get("departmentId") != null ? ((Number) body.get("departmentId")).intValue() : null);
+        m.setTitle((String) body.get("title"));
+        m.setHostUserId(hostUserId);
+        m.setScheduledAt(parseDateTime(body.get("scheduledAt")));
+        m.setNotes(truncate((String) body.get("notes"), 2000));
+        m.setStatus("PLANNED");
+        return ApiResponse.ok(calibrationMeetingRepo.save(m), "会议创建成功");
+    }
+
+    @Transactional
+    public ApiResponse<CalibrationMeeting> updateCalibrationMeeting(Integer id, Map<String, Object> body) {
+        CalibrationMeeting m = calibrationMeetingRepo.findById(id)
+                .orElseThrow(() -> new RuntimeException("会议不存在"));
+        if (body.get("title") != null) m.setTitle((String) body.get("title"));
+        if (body.get("scheduledAt") != null) m.setScheduledAt(parseDateTime(body.get("scheduledAt")));
+        if (body.get("notes") != null) m.setNotes(truncate((String) body.get("notes"), 2000));
+        if (body.get("status") != null) m.setStatus((String) body.get("status"));
+        return ApiResponse.ok(calibrationMeetingRepo.save(m), "更新成功");
+    }
+
+    public ApiResponse<List<CalibrationRecord>> listCalibrationRecords(Integer meetingId) {
+        return ApiResponse.ok(calibrationRecordRepo.findByMeetingId(meetingId));
+    }
+
+    @Transactional
+    public ApiResponse<CalibrationRecord> upsertCalibrationRecord(Integer meetingId, Map<String, Object> body) {
+        CalibrationMeeting meeting = calibrationMeetingRepo.findById(meetingId)
+                .orElseThrow(() -> new RuntimeException("会议不存在"));
+        Integer employeeId = ((Number) body.get("employeeId")).intValue();
+        CalibrationRecord r = calibrationRecordRepo.findByMeetingIdAndEmployeeId(meetingId, employeeId)
+                .orElseGet(() -> {
+                    CalibrationRecord nr = new CalibrationRecord();
+                    nr.setMeetingId(meetingId);
+                    nr.setEmployeeId(employeeId);
+                    return nr;
+                });
+        if (body.get("originalGrade") != null) r.setOriginalGrade((String) body.get("originalGrade"));
+        if (body.get("calibratedGrade") != null) r.setCalibratedGrade((String) body.get("calibratedGrade"));
+        if (body.get("originalScore") != null) r.setOriginalScore(((Number) body.get("originalScore")).doubleValue());
+        if (body.get("calibratedScore") != null) r.setCalibratedScore(((Number) body.get("calibratedScore")).doubleValue());
+        if (body.get("reason") != null) r.setReason(truncate((String) body.get("reason"), 1000));
+        CalibrationRecord saved = calibrationRecordRepo.save(r);
+        // 校准完成后，同步更新 PerformanceResult 中的最终等级/分数
+        if (saved.getCalibratedGrade() != null || saved.getCalibratedScore() != null) {
+            performanceResultRepo.findByCycleIdAndEmployeeId(meeting.getCycleId(), employeeId)
+                    .ifPresent(pr -> {
+                        if (saved.getCalibratedScore() != null) pr.setTotalScore(saved.getCalibratedScore());
+                        if (saved.getCalibratedGrade() != null) pr.setGrade(saved.getCalibratedGrade());
+                        performanceResultRepo.save(pr);
+                    });
+        }
+        return ApiResponse.ok(saved, "校准记录已保存");
+    }
+
+    // ========== 奖金 / 调薪关联（功能 #8） ==========
+
+    public ApiResponse<List<GradeBonusConfig>> listGradeBonusConfigs(Integer cycleId) {
+        if (cycleId != null) {
+            // 返回周期配置 + 全局默认（按 grade 去重，周期配置优先）
+            java.util.Map<String, GradeBonusConfig> merged = new java.util.LinkedHashMap<>();
+            for (GradeBonusConfig g : gradeBonusConfigRepo.findByCycleIdIsNull()) merged.put(g.getGrade(), g);
+            for (GradeBonusConfig g : gradeBonusConfigRepo.findByCycleId(cycleId)) merged.put(g.getGrade(), g);
+            return ApiResponse.ok(new java.util.ArrayList<>(merged.values()));
+        }
+        return ApiResponse.ok(gradeBonusConfigRepo.findByCycleIdIsNull());
+    }
+
+    @Transactional
+    public ApiResponse<GradeBonusConfig> upsertGradeBonusConfig(Map<String, Object> body) {
+        String grade = (String) body.get("grade");
+        Integer cycleId = body.get("cycleId") != null ? ((Number) body.get("cycleId")).intValue() : null;
+        if (grade == null || grade.isBlank()) throw new RuntimeException("grade 不能为空");
+        GradeBonusConfig cfg = gradeBonusConfigRepo.findByGradeAndCycleId(grade, cycleId)
+                .orElseGet(() -> {
+                    GradeBonusConfig n = new GradeBonusConfig();
+                    n.setGrade(grade);
+                    n.setCycleId(cycleId);
+                    return n;
+                });
+        cfg.setBonusCoefficient(((Number) body.get("bonusCoefficient")).doubleValue());
+        cfg.setSalaryAdjustPercent(((Number) body.get("salaryAdjustPercent")).doubleValue());
+        if (body.get("description") != null) cfg.setDescription(truncate((String) body.get("description"), 500));
+        return ApiResponse.ok(gradeBonusConfigRepo.save(cfg), "保存成功");
+    }
+
+    @Transactional
+    public ApiResponse<Void> deleteGradeBonusConfig(Integer id) {
+        gradeBonusConfigRepo.deleteById(id);
+        return ApiResponse.ok(null, "删除成功");
+    }
+
+    /**
+     * 计算某员工在某周期下的奖金/调薪预估。
+     */
+    public ApiResponse<Map<String, Object>> calculateCompensation(Integer employeeId, Integer cycleId, Double baseSalary, Double baseBonus) {
+        if (employeeId == null || cycleId == null) throw new RuntimeException("employeeId 与 cycleId 不能为空");
+        PerformanceResult result = performanceResultRepo.findByCycleIdAndEmployeeId(cycleId, employeeId)
+                .orElseThrow(() -> new RuntimeException("该员工在本周期尚无考核结果"));
+        String grade = result.getGrade();
+        if (grade == null || grade.isBlank()) throw new RuntimeException("该员工尚无绩效等级");
+
+        // 优先取周期配置，其次全局默认
+        GradeBonusConfig cfg = gradeBonusConfigRepo.findByGradeAndCycleId(grade, cycleId)
+                .orElseGet(() -> gradeBonusConfigRepo.findByGradeAndCycleId(grade, null).orElse(null));
+        if (cfg == null) throw new RuntimeException("等级 " + grade + " 尚未配置奖金/调薪比例");
+
+        double salary = baseSalary != null ? baseSalary : 0d;
+        double bonus = baseBonus != null ? baseBonus : 0d;
+        double estimatedBonus = bonus * cfg.getBonusCoefficient();
+        double newSalary = salary * (1 + cfg.getSalaryAdjustPercent() / 100d);
+        double salaryDelta = newSalary - salary;
+
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("employeeId", employeeId);
+        data.put("cycleId", cycleId);
+        data.put("grade", grade);
+        data.put("totalScore", result.getTotalScore());
+        data.put("bonusCoefficient", cfg.getBonusCoefficient());
+        data.put("salaryAdjustPercent", cfg.getSalaryAdjustPercent());
+        data.put("baseSalary", salary);
+        data.put("baseBonus", bonus);
+        data.put("estimatedBonus", estimatedBonus);
+        data.put("newSalary", newSalary);
+        data.put("salaryDelta", salaryDelta);
+        return ApiResponse.ok(data, "计算完成");
+    }
 }

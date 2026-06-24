@@ -34,6 +34,7 @@
         </el-form-item>
         <el-form-item label="职位"><el-input v-model="form.position" /></el-form-item>
         <el-form-item label="职级"><el-input v-model="form.level" placeholder="如 P5, M3" /></el-form-item>
+        <el-form-item label="潜力分"><el-input-number v-model="form.potentialScore" :min="0" :max="100" style="width:100%" /></el-form-item>
         <el-form-item label="入职日期"><el-date-picker v-model="form.entryDate" style="width:100%" /></el-form-item>
         <el-form-item label="电话"><el-input v-model="form.phone" /></el-form-item>
       </el-form>

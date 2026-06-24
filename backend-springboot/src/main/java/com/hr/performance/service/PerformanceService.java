@@ -5,6 +5,8 @@ import com.hr.performance.dto.DistributionCheckResult;
 import com.hr.performance.dto.EvaluationProgressDto;
 import com.hr.performance.dto.PerformanceArchiveDto;
 import com.hr.performance.dto.PerformanceHistoryItem;
+import com.hr.performance.dto.TalentGridItem;
+import com.hr.performance.dto.TurnoverRiskItem;
 import com.hr.performance.entity.*;
 import com.hr.performance.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +31,9 @@ public class PerformanceService {
     @Autowired private UserRepository userRepo;
     @Autowired private ExtensionService extensionService;
     @Autowired private AuditLogService auditLogService;
+    @Autowired private ImprovementPlanRepository improvementPlanRepo;
+    @Autowired private PermissionService permissionService;
+    @Autowired private EvaluationWeightConfigRepository weightConfigRepo;
 
     public ApiResponse<List<PerformanceCycle>> listCycles() {
         return ApiResponse.ok(cycleRepo.findAll());
@@ -267,7 +272,7 @@ public class PerformanceService {
         if (matrices.isEmpty()) {
             throw new RuntimeException("未找到对应的评价关系");
         }
-        if (!canManageEmployee(evaluateeId)) {
+        if (!permissionService.canViewEmployee(getCurrentUserId(), getCurrentRole(), evaluateeId)) {
             throw new RuntimeException("无权催办该员工的评价");
         }
         Employee evaluatee = empRepo.findById(evaluateeId).orElse(null);
@@ -283,22 +288,6 @@ public class PerformanceService {
         }
         auditLog("REMIND_EVALUATION", "EVALUATION_MATRIX", evaluateeId, "催办 " + type + " 评价，cycleId=" + cycleId);
         return ApiResponse.ok(null, "催办已发送");
-    }
-
-    private boolean canManageEmployee(Integer employeeId) {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()) return false;
-        boolean isAdminOrHr = auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_HR"));
-        if (isAdminOrHr) return true;
-        Integer userId = getCurrentUserId();
-        if (userId == null) return false;
-        Employee manager = empRepo.findByUserId(userId).orElse(null);
-        if (manager == null) return false;
-        Employee target = empRepo.findById(employeeId).orElse(null);
-        if (target == null) return false;
-        return manager.getId().equals(target.getManagerId())
-                || (manager.getManagedDepartment() != null && manager.getManagedDepartment().getId().equals(target.getDepartmentId()));
     }
 
     // ========== 强制分布规则 ==========
@@ -389,6 +378,8 @@ public class PerformanceService {
     // ========== 结果计算 ==========
 
     private void calculateResults(Integer cycleId) {
+        EvaluationWeightConfig weights = loadWeightConfig(cycleId);
+
         List<PerformanceGoal> goals = goalRepo.findByCycleId(cycleId);
         Map<Integer, List<Double>> selfScores = new HashMap<>();
         Map<Integer, List<Double>> mgrScores = new HashMap<>();
@@ -417,12 +408,12 @@ public class PerformanceService {
             double subEval = avg(ev.getOrDefault("SUBORDINATE", Collections.emptyList()));
 
             double total = 0, count = 0;
-            if (selfScore > 0) { total += selfScore * 0.2; count++; }
-            if (supScore > 0) { total += supScore * 0.3; count++; }
-            if (selfEval > 0) { total += selfEval * 0.1; count++; }
-            if (supEval > 0) { total += supEval * 0.2; count++; }
-            if (peerEval > 0) { total += peerEval * 0.1; count++; }
-            if (subEval > 0) { total += subEval * 0.1; count++; }
+            if (selfScore > 0) { total += selfScore * weights.getSelfGoalWeight(); count++; }
+            if (supScore > 0) { total += supScore * weights.getSuperiorGoalWeight(); count++; }
+            if (selfEval > 0) { total += selfEval * weights.getSelfEvalWeight(); count++; }
+            if (supEval > 0) { total += supEval * weights.getSuperiorEvalWeight(); count++; }
+            if (peerEval > 0) { total += peerEval * weights.getPeerEvalWeight(); count++; }
+            if (subEval > 0) { total += subEval * weights.getSubordinateEvalWeight(); count++; }
 
             double totalScore = count > 0 ? Math.round(total * 100.0) / 100.0 : 0;
             String grade = totalScore >= 90 ? "A" : totalScore >= 80 ? "B" : totalScore >= 70 ? "C" : totalScore >= 60 ? "D" : "E";
@@ -450,6 +441,20 @@ public class PerformanceService {
 
         validateDistribution(cycleId, results, true);
         resultRepo.saveAll(results);
+    }
+
+    private EvaluationWeightConfig loadWeightConfig(Integer cycleId) {
+        return weightConfigRepo.findByCycleId(cycleId)
+                .orElseGet(() -> weightConfigRepo.findByCycleIdIsNull().orElseGet(() -> {
+                    EvaluationWeightConfig def = new EvaluationWeightConfig();
+                    def.setSelfGoalWeight(0.2);
+                    def.setSuperiorGoalWeight(0.3);
+                    def.setSelfEvalWeight(0.1);
+                    def.setSuperiorEvalWeight(0.2);
+                    def.setPeerEvalWeight(0.1);
+                    def.setSubordinateEvalWeight(0.1);
+                    return def;
+                }));
     }
 
     private String generateFeedback(String grade) {
@@ -524,6 +529,189 @@ public class PerformanceService {
         return ApiResponse.ok(trend);
     }
 
+    // ========== 人才九宫格 ==========
+
+    public ApiResponse<List<TalentGridItem>> getTalentGrid(Integer departmentId, Integer userId, String role) {
+        Set<Integer> accessibleIds = permissionService.getAccessibleEmployeeIds(userId, role);
+        List<Employee> employees;
+        if (permissionService.getDataScope(role, userId) == PermissionService.DataScope.ALL) {
+            employees = empRepo.findAll();
+        } else {
+            employees = empRepo.findAllById(accessibleIds);
+        }
+        List<TalentGridItem> items = new ArrayList<>();
+        for (Employee emp : employees) {
+            if (departmentId != null && !departmentId.equals(emp.getDepartmentId())) continue;
+            List<PerformanceResult> results = resultRepo.findByEmployeeId(emp.getId());
+            if (results.isEmpty()) continue;
+            PerformanceResult latest = results.stream()
+                    .max(Comparator.comparing(r -> r.getCycle() != null ? r.getCycle().getStartDate() : r.getCreatedAt()))
+                    .orElse(null);
+            if (latest == null) continue;
+            Double potentialScore = emp.getPotentialScore() != null ? emp.getPotentialScore() : 50.0;
+            String performanceLevel = classifyPerformanceLevel(latest.getTotalScore());
+            String potentialLevel = classifyPotentialLevel(potentialScore);
+            TalentGridItem item = new TalentGridItem();
+            item.setEmployeeId(emp.getId());
+            item.setEmployeeName(emp.getUser() != null ? emp.getUser().getName() : "");
+            item.setDepartmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : "");
+            item.setPosition(emp.getPosition());
+            item.setPerformanceScore(latest.getTotalScore());
+            item.setPotentialScore(potentialScore);
+            item.setPerformanceLevel(performanceLevel);
+            item.setPotentialLevel(potentialLevel);
+            item.setGridLabel(resolveGridLabel(performanceLevel, potentialLevel));
+            items.add(item);
+        }
+        return ApiResponse.ok(items);
+    }
+
+    private String classifyPerformanceLevel(Double score) {
+        if (score == null) return "LOW";
+        if (score >= 80) return "HIGH";
+        if (score >= 60) return "MEDIUM";
+        return "LOW";
+    }
+
+    private String classifyPotentialLevel(Double score) {
+        if (score == null) return "MEDIUM";
+        if (score >= 80) return "HIGH";
+        if (score >= 60) return "MEDIUM";
+        return "LOW";
+    }
+
+    private String resolveGridLabel(String performanceLevel, String potentialLevel) {
+        return switch (performanceLevel + "_" + potentialLevel) {
+            case "HIGH_HIGH" -> "明星员工";
+            case "HIGH_MEDIUM" -> "核心骨干";
+            case "HIGH_LOW" -> "老黄牛";
+            case "MEDIUM_HIGH" -> "潜力股";
+            case "MEDIUM_MEDIUM" -> "稳定贡献";
+            case "MEDIUM_LOW" -> "待观察";
+            case "LOW_HIGH" -> "新生力量";
+            case "LOW_MEDIUM" -> "需提升";
+            case "LOW_LOW" -> "问题员工";
+            default -> "待观察";
+        };
+    }
+
+    // ========== 离职风险预警 ==========
+
+    public ApiResponse<List<TurnoverRiskItem>> getTurnoverRisks(Integer departmentId, Integer userId, String role) {
+        Set<Integer> accessibleIds = permissionService.getAccessibleEmployeeIds(userId, role);
+        List<Employee> employees;
+        if (permissionService.getDataScope(role, userId) == PermissionService.DataScope.ALL) {
+            employees = empRepo.findAll();
+        } else {
+            employees = empRepo.findAllById(accessibleIds);
+        }
+        List<TurnoverRiskItem> risks = new ArrayList<>();
+        for (Employee emp : employees) {
+            if (departmentId != null && !departmentId.equals(emp.getDepartmentId())) continue;
+            List<PerformanceResult> results = resultRepo.findByEmployeeId(emp.getId());
+            if (results.isEmpty()) continue;
+            List<PerformanceResult> sorted = new ArrayList<>(results);
+            sorted.sort(Comparator.comparing((PerformanceResult r) ->
+                    r.getCycle() != null ? r.getCycle().getStartDate() : r.getCreatedAt()).reversed());
+            PerformanceResult latest = sorted.get(0);
+            PerformanceResult previous = sorted.size() > 1 ? sorted.get(1) : null;
+
+            String riskLevel;
+            String riskReason;
+            if (isLowGrade(latest.getGrade()) && (previous != null && isLowGrade(previous.getGrade()))) {
+                riskLevel = "HIGH";
+                riskReason = "连续两个周期低绩效（" + previous.getGrade() + "、" + latest.getGrade() + "）";
+            } else if (isLowGrade(latest.getGrade())) {
+                riskLevel = "MEDIUM";
+                riskReason = "最近周期低绩效（" + latest.getGrade() + "）";
+            } else if ("C".equals(latest.getGrade()) && (previous != null && isLowGrade(previous.getGrade()))) {
+                riskLevel = "MEDIUM";
+                riskReason = "上周期低绩效，本周期仍为 C";
+            } else if ("C".equals(latest.getGrade())) {
+                riskLevel = "LOW";
+                riskReason = "最近周期绩效为 C，需关注";
+            } else {
+                continue;
+            }
+
+            List<ImprovementPlan> plans = improvementPlanRepo.findByEmployeeId(emp.getId());
+            String pipStatus = plans.stream()
+                    .max(Comparator.comparing(ImprovementPlan::getCreatedAt))
+                    .map(ImprovementPlan::getStatus)
+                    .orElse("NONE");
+            if (("IN_PROGRESS".equals(pipStatus) || "AT_RISK".equals(pipStatus)) && "MEDIUM".equals(riskLevel)) {
+                riskLevel = "HIGH";
+                riskReason = riskReason + "，且 PIP 计划推进不顺利";
+            }
+
+            TurnoverRiskItem item = new TurnoverRiskItem();
+            item.setEmployeeId(emp.getId());
+            item.setEmployeeName(emp.getUser() != null ? emp.getUser().getName() : "");
+            item.setDepartmentName(emp.getDepartment() != null ? emp.getDepartment().getName() : "");
+            item.setPosition(emp.getPosition());
+            item.setRiskLevel(riskLevel);
+            item.setRiskReason(riskReason);
+            item.setLatestGrade(latest.getGrade());
+            item.setLatestScore(latest.getTotalScore());
+            item.setPipStatus(pipStatus);
+            item.setLastResultAt(latest.getCreatedAt());
+            risks.add(item);
+        }
+        return ApiResponse.ok(risks);
+    }
+
+    private boolean isLowGrade(String grade) {
+        return "D".equals(grade) || "E".equals(grade);
+    }
+
+    // ========== 个人趋势分析 ==========
+
+    public ApiResponse<Map<String, Object>> getPersonalTrendAnalysis(Integer employeeId) {
+        Employee emp = empRepo.findById(employeeId)
+                .orElseThrow(() -> new RuntimeException("员工不存在"));
+        List<PerformanceResult> sorted = new ArrayList<>(resultRepo.findByEmployeeId(employeeId));
+        sorted.sort(Comparator.comparing((PerformanceResult r) ->
+                r.getCycle() != null ? r.getCycle().getStartDate() : r.getCreatedAt()));
+
+        List<Map<String, Object>> points = new ArrayList<>();
+        double total = 0;
+        String previousGrade = null;
+        for (PerformanceResult r : sorted) {
+            Map<String, Object> point = new LinkedHashMap<>();
+            point.put("cycleId", r.getCycleId());
+            point.put("cycleName", r.getCycle() != null ? r.getCycle().getName() : "");
+            point.put("totalScore", r.getTotalScore());
+            point.put("selfScore", r.getSelfScore());
+            point.put("superiorScore", r.getSuperiorScore());
+            point.put("peerScore", r.getPeerScore());
+            point.put("grade", r.getGrade());
+            point.put("ranking", r.getRanking());
+            String trend = previousGrade == null ? "INITIAL" : gradeTrend(previousGrade, r.getGrade());
+            point.put("trend", trend);
+            points.add(point);
+            total += r.getTotalScore() != null ? r.getTotalScore() : 0;
+            previousGrade = r.getGrade();
+        }
+        Map<String, Object> analysis = new LinkedHashMap<>();
+        analysis.put("employeeId", employeeId);
+        analysis.put("employeeName", emp.getUser() != null ? emp.getUser().getName() : "");
+        analysis.put("departmentName", emp.getDepartment() != null ? emp.getDepartment().getName() : "");
+        analysis.put("averageScore", sorted.isEmpty() ? 0 : Math.round((total / sorted.size()) * 100.0) / 100.0);
+        analysis.put("totalCycles", sorted.size());
+        analysis.put("latestGrade", sorted.isEmpty() ? null : sorted.get(sorted.size() - 1).getGrade());
+        analysis.put("points", points);
+        return ApiResponse.ok(analysis);
+    }
+
+    private String gradeTrend(String previous, String current) {
+        Map<String, Integer> order = Map.of("A", 5, "B", 4, "C", 3, "D", 2, "E", 1);
+        Integer prev = order.getOrDefault(previous, 0);
+        Integer cur = order.getOrDefault(current, 0);
+        if (cur > prev) return "UP";
+        if (cur < prev) return "DOWN";
+        return "FLAT";
+    }
+
     private Integer getCurrentUserId() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
@@ -534,5 +722,17 @@ public class PerformanceService {
             return n.intValue();
         }
         return null;
+    }
+
+    private String getCurrentRole() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            return null;
+        }
+        return auth.getAuthorities().stream()
+                .filter(a -> a.getAuthority().startsWith("ROLE_"))
+                .map(a -> a.getAuthority().substring(5))
+                .findFirst()
+                .orElse(null);
     }
 }

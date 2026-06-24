@@ -37,6 +37,9 @@ public class Evaluation {
     @Column(length = 2000)
     private String improvements;
 
+    @Column(nullable = false)
+    private Boolean anonymous = false;
+
     @Column(name = "createdAt", updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

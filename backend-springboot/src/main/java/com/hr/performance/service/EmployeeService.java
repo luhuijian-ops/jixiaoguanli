@@ -27,8 +27,9 @@ public class EmployeeService {
     @Autowired private DepartmentRepository deptRepo;
     @Autowired private UserRepository userRepo;
     @Autowired private PasswordEncoder encoder;
+    @Autowired private PermissionService permissionService;
 
-    public ApiResponse<PageResponse<Employee>> list(Integer deptId, String keyword, int page, int pageSize) {
+    public ApiResponse<PageResponse<Employee>> list(Integer deptId, String keyword, int page, int pageSize, Integer userId, String role) {
         Specification<Employee> spec = (root, query, cb) -> {
             var predicates = cb.conjunction();
             if (deptId != null) predicates = cb.and(predicates, cb.equal(root.get("departmentId"), deptId));
@@ -38,6 +39,7 @@ public class EmployeeService {
                     cb.like(root.join("user").get("name"), "%" + keyword + "%")
                 ));
             }
+            predicates = cb.and(predicates, permissionService.employeeSpec(userId, role).toPredicate(root, query, cb));
             return predicates;
         };
         Page<Employee> result = empRepo.findAll(spec, PageRequest.of(page - 1, pageSize));
@@ -81,6 +83,18 @@ public class EmployeeService {
         if (body.get("position") != null) emp.setPosition((String) body.get("position"));
         if (body.get("level") != null) emp.setLevel((String) body.get("level"));
         if (body.get("phone") != null) emp.setPhone((String) body.get("phone"));
+        if (body.get("potentialScore") != null) {
+            Object ps = body.get("potentialScore");
+            if (ps instanceof Number) {
+                emp.setPotentialScore(((Number) ps).doubleValue());
+            } else {
+                try {
+                    emp.setPotentialScore(Double.parseDouble(ps.toString()));
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("潜力分必须是数字");
+                }
+            }
+        }
         if (body.get("managerId") != null) emp.setManagerId(((Number) body.get("managerId")).intValue());
         return ApiResponse.ok(empRepo.save(emp), "更新成功");
     }

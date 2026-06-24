@@ -1,0 +1,13 @@
+{
+  "allowedTools": {
+    "Bash": {
+      "maven": [
+        "cd backend-springboot && mvn *",
+        "cd backend-springboot && ./mvnw *"
+      ],
+      "npm": [
+        "cd frontend-vue && npm *"
+      ]
+    }
+  }
+}
