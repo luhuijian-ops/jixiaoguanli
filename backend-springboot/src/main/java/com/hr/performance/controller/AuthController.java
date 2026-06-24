@@ -36,4 +36,13 @@ public class AuthController {
         String token = auth.substring(7);
         return ResponseEntity.ok(authService.getMe(jwtUtil.getUserId(token)));
     }
+
+    @PostMapping("/change-password")
+    @Operation(summary = "修改当前登录用户自己的密码（强制从 JWT 取 userId）")
+    public ResponseEntity<ApiResponse<Void>> changePassword(@RequestBody ChangePasswordRequest req,
+                                                            @RequestHeader("Authorization") String auth) {
+        String token = auth.substring(7);
+        Integer userId = jwtUtil.getUserId(token);
+        return ResponseEntity.ok(authService.changePassword(userId, req));
+    }
 }

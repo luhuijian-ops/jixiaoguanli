@@ -33,7 +33,6 @@
           </el-form>
         </el-tab-pane>
       </el-tabs>
-      <div class="hint">测试账号: admin@company.com / 123456</div>
     </el-card>
   </div>
 </template>

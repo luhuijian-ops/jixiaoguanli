@@ -39,6 +39,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function changePassword(data: { oldPassword: string; newPassword: string; confirmPassword: string }) {
+    return api.post('/auth/change-password', data)
+  }
+
   function logout() {
     token.value = ''
     user.value = null
@@ -46,5 +50,5 @@ export const useAuthStore = defineStore('auth', () => {
     delete api.defaults.headers.Authorization
   }
 
-  return { token, user, isLoggedIn, login, register, fetchMe, logout }
+  return { token, user, isLoggedIn, login, register, fetchMe, changePassword, logout }
 })

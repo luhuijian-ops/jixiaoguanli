@@ -28,6 +28,10 @@ public class ExtensionService {
     @Autowired private ImprovementPlanRepository improvementPlanRepo;
     @Autowired private ImprovementPlanMilestoneRepository milestoneRepo;
     @Autowired private AuditLogService auditLogService;
+    @Autowired private CalibrationMeetingRepository calibrationMeetingRepo;
+    @Autowired private CalibrationRecordRepository calibrationRecordRepo;
+    @Autowired private GradeBonusConfigRepository gradeBonusConfigRepo;
+    @Autowired private PerformanceResultRepository performanceResultRepo;
 
     // ========== 指标库 ==========
     public ApiResponse<List<KpiTemplate>> listKpiTemplates(String category) {
@@ -479,12 +483,12 @@ public class ExtensionService {
         LocalDateTime now = LocalDateTime.now();
         // 仅在周期已过 40% 且未结束时触发（手动调用不再校验进度）
         if (cycle.getEndDate() != null && now.isAfter(cycle.getEndDate())) {
-            return ApiResponse.error("考核周期已结束，无需触发中期回顾");
+            return ApiResponse.fail("考核周期已结束，无需触发中期回顾");
         }
         List<Employee> employees = empRepo.findAll();
         int count = 0;
         for (Employee e : employees) {
-            if (e.getUserId() != null && Boolean.TRUE.equals(e.getActive())) {
+            if (e.getUserId() != null) {
                 String title = "考核中期回顾提醒";
                 String content = "考核周期【" + cycle.getName() + "】已进行过半，请登录系统进行中期目标回顾与进展更新。";
                 sendNotification(e.getUserId(), "MID_CYCLE_REVIEW", title, content, cycleId, "PERFORMANCE_CYCLE");
@@ -576,7 +580,7 @@ public class ExtensionService {
         CalibrationRecord saved = calibrationRecordRepo.save(r);
         // 校准完成后，同步更新 PerformanceResult 中的最终等级/分数
         if (saved.getCalibratedGrade() != null || saved.getCalibratedScore() != null) {
-            performanceResultRepo.findByCycleIdAndEmployeeId(meeting.getCycleId(), employeeId)
+            performanceResultRepo.findByEmployeeIdAndCycleId(employeeId, meeting.getCycleId())
                     .ifPresent(pr -> {
                         if (saved.getCalibratedScore() != null) pr.setTotalScore(saved.getCalibratedScore());
                         if (saved.getCalibratedGrade() != null) pr.setGrade(saved.getCalibratedGrade());
@@ -628,7 +632,7 @@ public class ExtensionService {
      */
     public ApiResponse<Map<String, Object>> calculateCompensation(Integer employeeId, Integer cycleId, Double baseSalary, Double baseBonus) {
         if (employeeId == null || cycleId == null) throw new RuntimeException("employeeId 与 cycleId 不能为空");
-        PerformanceResult result = performanceResultRepo.findByCycleIdAndEmployeeId(cycleId, employeeId)
+        PerformanceResult result = performanceResultRepo.findByEmployeeIdAndCycleId(employeeId, cycleId)
                 .orElseThrow(() -> new RuntimeException("该员工在本周期尚无考核结果"));
         String grade = result.getGrade();
         if (grade == null || grade.isBlank()) throw new RuntimeException("该员工尚无绩效等级");

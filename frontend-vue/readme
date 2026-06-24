@@ -1,0 +1,10 @@
+
+mysql数据库:hr_performance
+
+打开前端 Terminal → npm install（首次）→ npm run dev
+
+npm run dev
+
+前端登录：
+admin@163.com
+123456lhj

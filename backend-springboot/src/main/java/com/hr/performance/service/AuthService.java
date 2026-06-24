@@ -55,6 +55,38 @@ public class AuthService {
         return ApiResponse.ok(toDto(user));
     }
 
+    /**
+     * 修改当前登录用户自己的密码。
+     * userId 由 Controller 从 JWT 中解析，禁止外部传入，避免越权。
+     */
+    @Transactional
+    public ApiResponse<Void> changePassword(Integer userId, ChangePasswordRequest req) {
+        if (req == null
+                || req.getOldPassword() == null || req.getOldPassword().isBlank()
+                || req.getNewPassword() == null || req.getNewPassword().isBlank()
+                || req.getConfirmPassword() == null || req.getConfirmPassword().isBlank()) {
+            throw new RuntimeException("请填写完整密码信息");
+        }
+        if (req.getNewPassword().length() < 6) {
+            throw new RuntimeException("新密码长度至少 6 位");
+        }
+        if (!req.getNewPassword().equals(req.getConfirmPassword())) {
+            throw new RuntimeException("两次输入的新密码不一致");
+        }
+        if (req.getOldPassword().equals(req.getNewPassword())) {
+            throw new RuntimeException("新密码不能与旧密码相同");
+        }
+
+        User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("用户不存在"));
+        if (!encoder.matches(req.getOldPassword(), user.getPassword())) {
+            throw new RuntimeException("旧密码不正确");
+        }
+
+        user.setPassword(encoder.encode(req.getNewPassword()));
+        userRepo.save(user);
+        return ApiResponse.ok(null, "密码修改成功，请使用新密码重新登录");
+    }
+
     private UserDto toDto(User u) {
         UserDto d = new UserDto();
         d.setId(u.getId());
