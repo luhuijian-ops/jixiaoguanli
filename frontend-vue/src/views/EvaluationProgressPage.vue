@@ -40,10 +40,20 @@ const progressList = ref<any[]>([])
 const loading = ref(false)
 
 onMounted(async () => {
-  const c: any = await api.get('/cycles')
-  cycles.value = c.data
-  const d: any = await api.get('/departments')
-  departments.value = d.data
+  try {
+    const c: any = await api.get('/cycles')
+    if (c.success) cycles.value = c.data
+    else ElMessage.error(c.error || '加载考核周期失败')
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
+  try {
+    const d: any = await api.get('/departments')
+    if (d.success) departments.value = d.data
+    else ElMessage.error(d.error || '加载部门失败')
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 })
 
 function typeLabel(type: string) {
@@ -57,15 +67,32 @@ async function fetchProgress() {
     return
   }
   loading.value = true
-  const params: any = { cycleId: selectedCycle.value }
-  if (selectedDept.value) params.departmentId = selectedDept.value
-  const res: any = await api.get('/evaluations/progress', { params })
-  progressList.value = res.data
-  loading.value = false
+  try {
+    const params: any = { cycleId: selectedCycle.value }
+    if (selectedDept.value) params.departmentId = selectedDept.value
+    const res: any = await api.get('/evaluations/progress', { params })
+    if (res.success) {
+      progressList.value = res.data
+    } else {
+      ElMessage.error(res.error || '查询失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  } finally {
+    loading.value = false
+  }
 }
 
 async function remind(row: any, type: string) {
-  await api.post(`/evaluations/${row.employeeId}/remind`, { cycleId: row.cycleId, type })
-  ElMessage.success('催办已发送')
+  try {
+    const res: any = await api.post(`/evaluations/${row.employeeId}/remind`, { cycleId: row.cycleId, type })
+    if (res.success) {
+      ElMessage.success('催办已发送')
+    } else {
+      ElMessage.error(res.error || '催办失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

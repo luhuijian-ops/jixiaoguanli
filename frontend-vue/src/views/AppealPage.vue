@@ -51,25 +51,53 @@ const dialogVisible = ref(false)
 const form = ref<any>({})
 
 async function fetchData() {
-  const my: any = await api.get('/appeals')
-  myAppeals.value = my.data
-  const pending: any = await api.get('/appeals', { params: { status: 'PENDING' } })
-  pendingAppeals.value = pending.data
+  try {
+    const my: any = await api.get('/appeals')
+    if (my.success) {
+      myAppeals.value = my.data
+    } else {
+      ElMessage.error(my.error || '加载我的申诉失败')
+    }
+    const pending: any = await api.get('/appeals', { params: { status: 'PENDING' } })
+    if (pending.success) {
+      pendingAppeals.value = pending.data
+    } else {
+      ElMessage.error(pending.error || '加载待处理申诉失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 onMounted(fetchData)
 
 async function submit() {
-  await api.post('/appeals', form.value)
-  ElMessage.success('申诉已提交')
-  dialogVisible.value = false
-  form.value = {}
-  fetchData()
+  try {
+    const res: any = await api.post('/appeals', form.value)
+    if (res.success) {
+      ElMessage.success('申诉已提交')
+      dialogVisible.value = false
+      form.value = {}
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '提交失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function handleProcess(id: number, accepted: boolean) {
-  await api.post(`/appeals/${id}/handle`, { accepted })
-  ElMessage.success(accepted ? '已受理' : '已驳回')
-  fetchData()
+  try {
+    const res: any = await api.post(`/appeals/${id}/handle`, { accepted })
+    if (res.success) {
+      ElMessage.success(accepted ? '已受理' : '已驳回')
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '处理失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

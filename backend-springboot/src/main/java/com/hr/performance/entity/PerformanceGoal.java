@@ -1,5 +1,6 @@
 package com.hr.performance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -56,6 +57,7 @@ public class PerformanceGoal {
 
     @ManyToOne
     @JoinColumn(name = "cycleId", insertable = false, updatable = false)
+    @JsonIgnore
     private PerformanceCycle cycle;
 
     @ManyToOne

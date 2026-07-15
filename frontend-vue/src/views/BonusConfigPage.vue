@@ -107,8 +107,12 @@ const result = ref<any>(null)
 
 async function fetchCycles() {
   try {
-    const res = await api.get('/cycles')
-    cycles.value = res.data?.data || []
+    const res: any = await api.get('/cycles')
+    if (res.success) {
+      cycles.value = res.data || []
+    } else {
+      ElMessage.error(res.error || '加载周期失败')
+    }
   } catch { /* ignore */ }
 }
 
@@ -117,9 +121,13 @@ async function fetchList() {
   try {
     const params: any = {}
     if (cycleId.value) params.cycleId = cycleId.value
-    const res = await api.get('/grade-bonus-configs', { params })
-    configs.value = res.data?.data || []
-  } finally { loading.value = false }
+    const res: any = await api.get('/grade-bonus-configs', { params })
+    if (res.success) {
+      configs.value = res.data || []
+    } else {
+      ElMessage.error(res.error || '加载配置失败')
+    }
+  } catch { /* ignore */ } finally { loading.value = false }
 }
 
 function openUpsert(row?: any) {
@@ -132,28 +140,49 @@ function openUpsert(row?: any) {
 }
 
 async function submitUpsert() {
-  const payload: any = { ...form.value }
-  delete payload.id
-  await api.post('/grade-bonus-configs', payload)
-  ElMessage.success('保存成功')
-  upsertVisible.value = false
-  fetchList()
+  try {
+    const payload: any = { ...form.value }
+    delete payload.id
+    const res: any = await api.post('/grade-bonus-configs', payload)
+    if (res.success) {
+      ElMessage.success('保存成功')
+      upsertVisible.value = false
+      form.value = {}
+      fetchList()
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function remove(row: any) {
-  await api.delete(`/grade-bonus-configs/${row.id}`)
-  ElMessage.success('删除成功')
-  fetchList()
+  try {
+    const res: any = await api.delete(`/grade-bonus-configs/${row.id}`)
+    if (res.success) {
+      ElMessage.success('删除成功')
+      fetchList()
+    } else {
+      ElMessage.error(res.error || '删除失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function doCalculate() {
-  const res = await api.get('/compensation/calculate', {
-    params: { employeeId: calc.value.employeeId, cycleId: calc.value.cycleId, baseSalary: calc.value.baseSalary, baseBonus: calc.value.baseBonus }
-  })
-  if (res.data?.success) {
-    result.value = res.data.data
-  } else {
-    ElMessage.error(res.data?.error || '试算失败')
+  try {
+    const res: any = await api.get('/compensation/calculate', {
+      params: { employeeId: calc.value.employeeId, cycleId: calc.value.cycleId, baseSalary: calc.value.baseSalary, baseBonus: calc.value.baseBonus }
+    })
+    if (res.success) {
+      result.value = res.data
+    } else {
+      ElMessage.error(res.error || '试算失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
 }
 

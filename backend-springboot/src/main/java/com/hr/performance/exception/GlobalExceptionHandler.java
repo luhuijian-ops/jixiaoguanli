@@ -1,6 +1,7 @@
 package com.hr.performance.exception;
 
 import com.hr.performance.dto.ApiResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -22,6 +23,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ApiResponse<?>> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.fail("权限不足"));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<?>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        Throwable cause = ex.getMostSpecificCause();
+        String raw = cause != null ? cause.getMessage() : ex.getMessage();
+        if (raw != null && raw.contains("Duplicate entry")) {
+            return ResponseEntity.badRequest().body(ApiResponse.fail("记录已存在,请勿重复添加"));
+        }
+        if (raw != null && raw.toLowerCase().contains("foreign key")) {
+            return ResponseEntity.badRequest().body(ApiResponse.fail("存在关联数据,无法完成操作"));
+        }
+        return ResponseEntity.badRequest().body(ApiResponse.fail("数据冲突,请检查输入"));
     }
 
     @ExceptionHandler(RuntimeException.class)

@@ -173,14 +173,31 @@ onMounted(() => {
 
 async function fetchTemplates() {
   loading.value = true
-  const res: any = await api.get('/assessment-templates')
-  templates.value = res.data
-  loading.value = false
+  try {
+    const res: any = await api.get('/assessment-templates')
+    if (res.success) {
+      templates.value = res.data || []
+    } else {
+      ElMessage.error(res.error || '加载模板失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  } finally {
+    loading.value = false
+  }
 }
 
 async function fetchCycles() {
-  const res: any = await api.get('/cycles')
-  cycles.value = res.data
+  try {
+    const res: any = await api.get('/cycles')
+    if (res.success) {
+      cycles.value = res.data || []
+    } else {
+      ElMessage.error(res.error || '加载周期失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 function templatesForPosition(position: string) {
@@ -211,18 +228,35 @@ async function submit() {
     ElMessage.error('请填写模板名称和适用岗位')
     return
   }
-  const url = editing.value ? `/assessment-templates/${editing.value.id}` : '/assessment-templates'
-  const method = editing.value ? 'put' : 'post'
-  await (api as any)[method](url, form.value)
-  ElMessage.success('保存成功')
-  dialogVisible.value = false
-  fetchTemplates()
+  try {
+    const url = editing.value ? `/assessment-templates/${editing.value.id}` : '/assessment-templates'
+    const method = editing.value ? 'put' : 'post'
+    const res: any = await (api as any)[method](url, form.value)
+    if (res.success) {
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      form.value = {}
+      fetchTemplates()
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function handleDelete(id: number) {
-  await api.delete(`/assessment-templates/${id}`)
-  ElMessage.success('删除成功')
-  fetchTemplates()
+  try {
+    const res: any = await api.delete(`/assessment-templates/${id}`)
+    if (res.success) {
+      ElMessage.success('删除成功')
+      fetchTemplates()
+    } else {
+      ElMessage.error(res.error || '删除失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function fetchCycleTemplates() {
@@ -231,10 +265,16 @@ async function fetchCycleTemplates() {
   applyMap.value = {}
   try {
     const res: any = await api.get(`/cycles/${applyCycleId.value}/templates`)
-    const list = res.data || []
-    for (const ct of list) {
-      applyMap.value[ct.position] = ct.templateId
+    if (res.success) {
+      const list = res.data || []
+      for (const ct of list) {
+        applyMap.value[ct.position] = ct.templateId
+      }
+    } else {
+      ElMessage.error(res.error || '加载周期模板失败')
     }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   } finally {
     applyLoading.value = false
   }
@@ -242,22 +282,38 @@ async function fetchCycleTemplates() {
 
 async function applyTemplates() {
   if (!applyCycleId.value) return
-  const payload: Record<string, number> = {}
-  for (const key of Object.keys(applyMap.value)) {
-    const val = applyMap.value[key]
-    if (val !== undefined && val !== null) {
-      payload[key] = val
+  try {
+    const payload: Record<string, number> = {}
+    for (const key of Object.keys(applyMap.value)) {
+      const val = applyMap.value[key]
+      if (val !== undefined && val !== null) {
+        payload[key] = val
+      }
     }
+    const res: any = await api.post(`/cycles/${applyCycleId.value}/apply-templates`, payload)
+    if (res.success) {
+      ElMessage.success('应用成功')
+      applyDialogVisible.value = false
+    } else {
+      ElMessage.error(res.error || '应用失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
-  await api.post(`/cycles/${applyCycleId.value}/apply-templates`, payload)
-  ElMessage.success('应用成功')
-  applyDialogVisible.value = false
 }
 
 async function generateGoals() {
   if (!generateCycleId.value) return
-  const res: any = await api.post(`/cycles/${generateCycleId.value}/generate-goals`)
-  ElMessage.success(res.message || '生成成功')
-  generateDialogVisible.value = false
+  try {
+    const res: any = await api.post(`/cycles/${generateCycleId.value}/generate-goals`)
+    if (res.success) {
+      ElMessage.success(res.message || '生成成功')
+      generateDialogVisible.value = false
+    } else {
+      ElMessage.error(res.error || '生成失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

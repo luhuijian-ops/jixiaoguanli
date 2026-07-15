@@ -27,6 +27,9 @@ import EvaluationWeightPage from '../views/EvaluationWeightPage.vue'
 import AssessmentTemplatePage from '../views/AssessmentTemplatePage.vue'
 import CalibrationMeetingPage from '../views/CalibrationMeetingPage.vue'
 import BonusConfigPage from '../views/BonusConfigPage.vue'
+import WorkReportPage from '../views/WorkReportPage.vue'
+import WorkReportReviewPage from '../views/WorkReportReviewPage.vue'
+import UserList from '../views/UserList.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -60,6 +63,9 @@ const routes = [
       { path: 'assessment-templates', component: AssessmentTemplatePage },
       { path: 'calibration-meetings', component: CalibrationMeetingPage },
       { path: 'bonus-configs', component: BonusConfigPage },
+      { path: 'work-reports', component: WorkReportPage },
+      { path: 'work-reports/review', component: WorkReportReviewPage },
+      { path: 'users', component: UserList },
     ],
   },
 ]

@@ -52,13 +52,55 @@ const cycles = ref<any[]>([])
 const dialog = ref(false)
 const form = ref<any>({})
 
-async function fetchEvaluations() { const res: any = await api.get('/evaluations'); evaluations.value = res.data }
-async function fetchResults() { const res: any = await api.get('/results'); results.value = res.data }
-onMounted(() => { fetchEvaluations(); fetchResults(); api.get('/cycles').then((r: any) => cycles.value = r.data) })
+async function fetchEvaluations() {
+  try {
+    const res: any = await api.get('/evaluations')
+    if (res.success) {
+      evaluations.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载评价记录失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
+}
+async function fetchResults() {
+  try {
+    const res: any = await api.get('/results')
+    if (res.success) {
+      results.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载考核结果失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
+}
+async function fetchCycles() {
+  try {
+    const res: any = await api.get('/cycles')
+    if (res.success) {
+      cycles.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载考核周期失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
+}
+onMounted(() => { fetchEvaluations(); fetchResults(); fetchCycles() })
 
 async function submit() {
-  await api.post('/evaluations', form.value)
-  ElMessage.success('评价提交成功'); dialog.value = false; fetchEvaluations(); fetchResults()
+  try {
+    const res: any = await api.post('/evaluations', form.value)
+    if (res.success) {
+      ElMessage.success('评价提交成功'); dialog.value = false; form.value = {}; fetchEvaluations(); fetchResults()
+    } else {
+      ElMessage.error(res.error || '提交失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 function exportEvaluations() {

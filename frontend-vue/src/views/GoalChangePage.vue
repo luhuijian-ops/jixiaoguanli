@@ -57,25 +57,51 @@ const dialogVisible = ref(false)
 const form = ref<any>({})
 
 async function fetchData() {
-  const my: any = await api.get('/change-requests')
-  myRequests.value = my.data
-  const pending: any = await api.get('/change-requests', { params: { status: 'PENDING' } })
-  pendingRequests.value = pending.data
+  try {
+    const my: any = await api.get('/change-requests')
+    if (my.success) myRequests.value = my.data
+    else ElMessage.error(my.error || '加载我的申请失败')
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
+  try {
+    const pending: any = await api.get('/change-requests', { params: { status: 'PENDING' } })
+    if (pending.success) pendingRequests.value = pending.data
+    else ElMessage.error(pending.error || '加载待审批失败')
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 onMounted(fetchData)
 
 async function submit() {
-  await api.post('/change-requests', form.value)
-  ElMessage.success('申请已提交')
-  dialogVisible.value = false
-  form.value = {}
-  fetchData()
+  try {
+    const res: any = await api.post('/change-requests', form.value)
+    if (res.success) {
+      ElMessage.success('申请已提交')
+      dialogVisible.value = false
+      form.value = {}
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '提交失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function handleApprove(id: number, approved: boolean) {
-  await api.post(`/change-requests/${id}/approve`, { approved })
-  ElMessage.success(approved ? '已批准' : '已驳回')
-  fetchData()
+  try {
+    const res: any = await api.post(`/change-requests/${id}/approve`, { approved })
+    if (res.success) {
+      ElMessage.success(approved ? '已批准' : '已驳回')
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '操作失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

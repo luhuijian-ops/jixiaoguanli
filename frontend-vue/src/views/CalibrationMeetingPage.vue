@@ -78,8 +78,14 @@ const form = ref({ title: '', cycleId: 1, departmentId: null as number | null, s
 async function fetchList() {
   loading.value = true
   try {
-    const res = await api.get('/calibration-meetings')
-    meetings.value = res.data?.data || []
+    const res: any = await api.get('/calibration-meetings')
+    if (res.success) {
+      meetings.value = res.data || []
+    } else {
+      ElMessage.error(res.error || '加载会议列表失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   } finally { loading.value = false }
 }
 
@@ -89,10 +95,19 @@ function openCreate() {
 }
 
 async function submitCreate() {
-  await api.post('/calibration-meetings', form.value)
-  ElMessage.success('会议已创建')
-  createVisible.value = false
-  fetchList()
+  try {
+    const res: any = await api.post('/calibration-meetings', form.value)
+    if (res.success) {
+      ElMessage.success('会议已创建')
+      createVisible.value = false
+      form.value = { title: '', cycleId: 1, departmentId: null, scheduledAt: '', notes: '' }
+      fetchList()
+    } else {
+      ElMessage.error(res.error || '创建失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function remove(_row: any) {
@@ -104,8 +119,14 @@ async function openRecords(row: any) {
   recordsVisible.value = true
   recordsLoading.value = true
   try {
-    const res = await api.get(`/calibration-meetings/${row.id}/records`)
-    records.value = res.data?.data || []
+    const res: any = await api.get(`/calibration-meetings/${row.id}/records`)
+    if (res.success) {
+      records.value = res.data || []
+    } else {
+      ElMessage.error(res.error || '加载校准记录失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   } finally { recordsLoading.value = false }
 }
 

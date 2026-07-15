@@ -34,9 +34,17 @@ const selectedCycle = ref<number | undefined>()
 const ruleList = ref<any[]>([])
 
 onMounted(async () => {
-  const c: any = await api.get('/cycles')
-  cycles.value = c.data
-  resetRules()
+  try {
+    const c: any = await api.get('/cycles')
+    if (c.success) {
+      cycles.value = c.data
+      resetRules()
+    } else {
+      ElMessage.error(c.error || '加载周期失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 })
 
 watch(selectedCycle, fetchRules)
@@ -46,20 +54,36 @@ function resetRules() {
 }
 
 async function fetchRules() {
-  const res: any = await api.get('/distribution-rules', { params: { cycleId: selectedCycle.value } })
-  const existing = res.data as any[]
-  if (existing.length) {
-    ruleList.value = ['A', 'B', 'C', 'D', 'E'].map(grade => {
-      const found = existing.find(r => r.grade === grade)
-      return { grade, maxPercent: found?.maxPercent, minPercent: found?.minPercent }
-    })
-  } else {
-    resetRules()
+  try {
+    const res: any = await api.get('/distribution-rules', { params: { cycleId: selectedCycle.value } })
+    if (res.success) {
+      const existing = res.data as any[]
+      if (existing.length) {
+        ruleList.value = ['A', 'B', 'C', 'D', 'E'].map(grade => {
+          const found = existing.find(r => r.grade === grade)
+          return { grade, maxPercent: found?.maxPercent, minPercent: found?.minPercent }
+        })
+      } else {
+        resetRules()
+      }
+    } else {
+      ElMessage.error(res.error || '加载规则失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
 }
 
 async function saveRules() {
-  await api.post('/distribution-rules', ruleList.value, { params: { cycleId: selectedCycle.value } })
-  ElMessage.success('保存成功')
+  try {
+    const res: any = await api.post('/distribution-rules', ruleList.value, { params: { cycleId: selectedCycle.value } })
+    if (res.success) {
+      ElMessage.success('保存成功')
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

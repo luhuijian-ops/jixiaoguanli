@@ -27,21 +27,45 @@ import api from '../api/request'
 const notifications = ref<any[]>([])
 
 async function fetchData() {
-  const res: any = await api.get('/notifications')
-  notifications.value = res.data
+  try {
+    const res: any = await api.get('/notifications')
+    if (res.success) {
+      notifications.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 onMounted(fetchData)
 
 async function markRead(id: number) {
-  await api.patch(`/notifications/${id}/read`)
-  ElMessage.success('已标记为已读')
-  fetchData()
+  try {
+    const res: any = await api.patch(`/notifications/${id}/read`)
+    if (res.success) {
+      ElMessage.success('已标记为已读')
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '操作失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function markAllRead() {
-  await api.patch('/notifications/read-all')
-  ElMessage.success('全部已读')
-  fetchData()
+  try {
+    const res: any = await api.patch('/notifications/read-all')
+    if (res.success) {
+      ElMessage.success('全部已读')
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '操作失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

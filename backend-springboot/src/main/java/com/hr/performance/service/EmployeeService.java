@@ -55,6 +55,9 @@ public class EmployeeService {
         String email = (String) body.get("email");
         if (userRepo.existsByEmail(email)) throw new RuntimeException("邮箱已被使用");
         String empNo = (String) body.get("employeeNo");
+        if (empNo == null || empNo.isBlank()) {
+            throw new RuntimeException("请输入工号");
+        }
         if (empRepo.existsByEmployeeNo(empNo)) throw new RuntimeException("工号已存在");
 
         User user = new User();

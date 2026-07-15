@@ -23,6 +23,11 @@
           <el-menu-item index="/improvement-plans">PIP计划</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/appeals"><el-icon><Warning /></el-icon>绩效申诉</el-menu-item>
+        <el-sub-menu index="/work-reports">
+          <template #title><el-icon><Document /></el-icon>工作汇报</template>
+          <el-menu-item index="/work-reports">我的汇报</el-menu-item>
+          <el-menu-item index="/work-reports/review" v-if="isAdminOrHr || auth.user?.role === 'MANAGER'">汇报审阅</el-menu-item>
+        </el-sub-menu>
         <el-sub-menu index="/reports">
           <template #title><el-icon><TrendCharts /></el-icon>报表统计</template>
           <el-menu-item index="/reports">综合报表</el-menu-item>
@@ -35,6 +40,7 @@
         <el-menu-item index="/audit-logs"><el-icon><Document /></el-icon>审计日志</el-menu-item>
         <el-sub-menu index="/system" v-if="isAdminOrHr">
           <template #title><el-icon><Setting /></el-icon>系统管理</template>
+          <el-menu-item index="/users">用户管理</el-menu-item>
           <el-menu-item index="/data-permissions">数据权限</el-menu-item>
           <el-menu-item index="/evaluation-weights">评价权重</el-menu-item>
           <el-menu-item index="/bonus-configs">奖金/调薪</el-menu-item>

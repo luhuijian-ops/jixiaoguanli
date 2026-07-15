@@ -45,23 +45,47 @@ const dialogVisible = ref(false)
 const form = ref<any>({})
 
 async function fetchData() {
-  const res: any = await api.get('/kpi-templates')
-  templates.value = res.data
+  try {
+    const res: any = await api.get('/kpi-templates')
+    if (res.success) {
+      templates.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 onMounted(fetchData)
 
 async function submit() {
-  await api.post('/kpi-templates', form.value)
-  ElMessage.success('创建成功')
-  dialogVisible.value = false
-  form.value = {}
-  fetchData()
+  try {
+    const res: any = await api.post('/kpi-templates', form.value)
+    if (res.success) {
+      ElMessage.success('创建成功')
+      dialogVisible.value = false
+      form.value = {}
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '操作失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 
 async function handleDelete(id: number) {
-  await api.delete(`/kpi-templates/${id}`)
-  ElMessage.success('删除成功')
-  fetchData()
+  try {
+    const res: any = await api.delete(`/kpi-templates/${id}`)
+    if (res.success) {
+      ElMessage.success('删除成功')
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '删除失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

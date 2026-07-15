@@ -46,7 +46,13 @@ async function fetchData() {
   loading.value = true
   try {
     const res: any = await api.get('/data-permissions')
-    permissions.value = res.data
+    if (res.success) {
+      permissions.value = res.data
+    } else {
+      ElMessage.error(res.error || '获取权限列表失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   } finally {
     loading.value = false
   }
@@ -54,10 +60,15 @@ async function fetchData() {
 
 async function save(row: any) {
   try {
-    await api.post('/data-permissions', { userId: row.userId, scope: row.scope })
-    ElMessage.success('保存成功')
-  } catch (e) {
-    fetchData()
+    const res: any = await api.post('/data-permissions', { userId: row.userId, scope: row.scope })
+    if (res.success) {
+      ElMessage.success('保存成功')
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
 }
 

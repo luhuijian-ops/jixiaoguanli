@@ -67,24 +67,35 @@ const sum = computed(() =>
 const sumValid = computed(() => Math.abs(sum.value - 1.0) < 0.001)
 
 onMounted(async () => {
-  const res: any = await api.get('/cycles')
-  cycles.value = res.data
+  try {
+    const res: any = await api.get('/cycles')
+    if (res.success) cycles.value = res.data
+    else ElMessage.error(res.error || '加载考核周期失败')
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
   await fetchWeights()
 })
 
 async function fetchWeights() {
-  const params: any = {}
-  if (selectedCycle.value !== undefined) params.cycleId = selectedCycle.value
-  const res: any = await api.get('/evaluation-weights', { params })
-  if (res.data) {
-    weights.value = {
-      selfGoalWeight: res.data.selfGoalWeight ?? 0.2,
-      superiorGoalWeight: res.data.superiorGoalWeight ?? 0.3,
-      selfEvalWeight: res.data.selfEvalWeight ?? 0.1,
-      superiorEvalWeight: res.data.superiorEvalWeight ?? 0.2,
-      peerEvalWeight: res.data.peerEvalWeight ?? 0.1,
-      subordinateEvalWeight: res.data.subordinateEvalWeight ?? 0.1
+  try {
+    const params: any = {}
+    if (selectedCycle.value !== undefined) params.cycleId = selectedCycle.value
+    const res: any = await api.get('/evaluation-weights', { params })
+    if (res.success && res.data) {
+      weights.value = {
+        selfGoalWeight: res.data.selfGoalWeight ?? 0.2,
+        superiorGoalWeight: res.data.superiorGoalWeight ?? 0.3,
+        selfEvalWeight: res.data.selfEvalWeight ?? 0.1,
+        superiorEvalWeight: res.data.superiorEvalWeight ?? 0.2,
+        peerEvalWeight: res.data.peerEvalWeight ?? 0.1,
+        subordinateEvalWeight: res.data.subordinateEvalWeight ?? 0.1
+      }
+    } else if (!res.success) {
+      ElMessage.error(res.error || '加载权重失败')
     }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
 }
 
@@ -93,9 +104,17 @@ async function saveWeights() {
     ElMessage.error('权重总和必须等于 1.0')
     return
   }
-  const payload: any = { ...weights.value }
-  if (selectedCycle.value !== undefined) payload.cycleId = selectedCycle.value
-  await api.post('/evaluation-weights', payload)
-  ElMessage.success('保存成功')
+  try {
+    const payload: any = { ...weights.value }
+    if (selectedCycle.value !== undefined) payload.cycleId = selectedCycle.value
+    const res: any = await api.post('/evaluation-weights', payload)
+    if (res.success) {
+      ElMessage.success('保存成功')
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

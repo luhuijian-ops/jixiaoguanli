@@ -138,9 +138,18 @@ function progress(milestones: any[]) {
 
 async function fetchData() {
   loading.value = true
-  const res: any = await api.get('/improvement-plans')
-  plans.value = res.data
-  loading.value = false
+  try {
+    const res: any = await api.get('/improvement-plans')
+    if (res.success) {
+      plans.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(fetchData)
@@ -181,28 +190,50 @@ function openEditMilestone(row: any) {
 }
 
 async function submit() {
-  if (isEdit.value) {
-    await api.put(`/improvement-plans/${current.value.id}`, form.value)
-  } else {
-    await api.post('/improvement-plans', form.value)
+  try {
+    let res: any
+    if (isEdit.value) {
+      res = await api.put(`/improvement-plans/${current.value.id}`, form.value)
+    } else {
+      res = await api.post('/improvement-plans', form.value)
+    }
+    if (res.success) {
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
-  ElMessage.success('保存成功')
-  dialogVisible.value = false
-  fetchData()
 }
 
 async function submitMilestone() {
-  if (milestoneEditId.value) {
-    await api.put(`/improvement-plans/milestones/${milestoneEditId.value}`, milestoneForm.value)
-  } else {
-    await api.post(`/improvement-plans/${current.value.id}/milestones`, milestoneForm.value)
+  try {
+    let res: any
+    if (milestoneEditId.value) {
+      res = await api.put(`/improvement-plans/milestones/${milestoneEditId.value}`, milestoneForm.value)
+    } else {
+      res = await api.post(`/improvement-plans/${current.value.id}/milestones`, milestoneForm.value)
+    }
+    if (res.success) {
+      ElMessage.success('保存成功')
+      milestoneFormVisible.value = false
+      // 刷新当前计划的里程碑
+      const detailRes: any = await api.get(`/improvement-plans/${current.value.id}`)
+      if (detailRes.success) {
+        current.value = detailRes.data
+        const idx = plans.value.findIndex(p => p.id === current.value.id)
+        if (idx >= 0) plans.value[idx] = detailRes.data
+      } else {
+        ElMessage.error(detailRes.error || '刷新详情失败')
+      }
+    } else {
+      ElMessage.error(res.error || '保存失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
-  ElMessage.success('保存成功')
-  milestoneFormVisible.value = false
-  // 刷新当前计划的里程碑
-  const res: any = await api.get(`/improvement-plans/${current.value.id}`)
-  current.value = res.data
-  const idx = plans.value.findIndex(p => p.id === current.value.id)
-  if (idx >= 0) plans.value[idx] = res.data
 }
 </script>

@@ -107,16 +107,33 @@ const cycleForm = ref<any>({})
 const goalForm = ref<any>({})
 const progressForm = ref<any>({})
 
-async function fetchCycles() { const res: any = await api.get('/cycles'); cycles.value = res.data }
+async function fetchCycles() {
+  try {
+    const res: any = await api.get('/cycles')
+    if (res.success) cycles.value = res.data
+    else ElMessage.error(res.error || '获取考核周期失败')
+  } catch (e: any) {
+    // 响应拦截器已统一提示
+  }
+}
 async function fetchGoals() {
-  const params = selectedCycle.value ? { cycleId: selectedCycle.value } : {}
-  const res: any = await api.get('/goals', { params })
-  goals.value = res.data
+  try {
+    const params = selectedCycle.value ? { cycleId: selectedCycle.value } : {}
+    const res: any = await api.get('/goals', { params })
+    if (res.success) goals.value = res.data
+    else ElMessage.error(res.error || '获取绩效目标失败')
+  } catch (e: any) {}
 }
 async function fetchRiskGoals() {
-  const res: any = await api.get('/goals/risks', { params: selectedCycle.value ? { cycleId: selectedCycle.value } : {} })
-  riskGoals.value = res.data
-  activeTab.value = 'risks'
+  try {
+    const res: any = await api.get('/goals/risks', { params: selectedCycle.value ? { cycleId: selectedCycle.value } : {} })
+    if (res.success) {
+      riskGoals.value = res.data
+      activeTab.value = 'risks'
+    } else {
+      ElMessage.error(res.error || '获取风险预警失败')
+    }
+  } catch (e: any) {}
 }
 onMounted(() => { fetchCycles(); fetchGoals() })
 watch(selectedCycle, fetchGoals)
@@ -127,23 +144,54 @@ function openProgressDialog(row: any) {
 }
 
 async function submitProgress() {
-  await api.patch(`/goals/${progressForm.value.id}/progress`, { progress: progressForm.value.progress, actualValue: progressForm.value.actualValue })
-  ElMessage.success('进展更新成功')
-  progressDialog.value = false
-  fetchGoals()
+  try {
+    const res: any = await api.patch(`/goals/${progressForm.value.id}/progress`, { progress: progressForm.value.progress, actualValue: progressForm.value.actualValue })
+    if (res.success) {
+      ElMessage.success('进展更新成功')
+      progressDialog.value = false
+      fetchGoals()
+    } else {
+      ElMessage.error(res.error || '进展更新失败')
+    }
+  } catch (e: any) {}
 }
 
 async function submitCycle() {
-  const fmt = (d: any) => d ? new Date(d).toISOString().slice(0,10) : ''
-  await api.post('/cycles', { ...cycleForm.value, startDate: fmt(cycleForm.value.startDate), endDate: fmt(cycleForm.value.endDate), reviewStart: fmt(cycleForm.value.reviewStart), reviewEnd: fmt(cycleForm.value.reviewEnd) })
-  ElMessage.success('创建成功'); cycleDialog.value = false; fetchCycles()
+  try {
+    const fmt = (d: any) => d ? new Date(d).toISOString().slice(0,10) : ''
+    const res: any = await api.post('/cycles', { ...cycleForm.value, startDate: fmt(cycleForm.value.startDate), endDate: fmt(cycleForm.value.endDate), reviewStart: fmt(cycleForm.value.reviewStart), reviewEnd: fmt(cycleForm.value.reviewEnd) })
+    if (res.success) {
+      ElMessage.success('创建成功')
+      cycleDialog.value = false
+      cycleForm.value = {}
+      fetchCycles()
+    } else {
+      ElMessage.error(res.error || '创建失败')
+    }
+  } catch (e: any) {}
 }
 async function submitGoal() {
-  await api.post('/goals', goalForm.value)
-  ElMessage.success('创建成功'); goalDialog.value = false; fetchGoals()
+  try {
+    const res: any = await api.post('/goals', goalForm.value)
+    if (res.success) {
+      ElMessage.success('创建成功')
+      goalDialog.value = false
+      goalForm.value = {}
+      fetchGoals()
+    } else {
+      ElMessage.error(res.error || '创建失败')
+    }
+  } catch (e: any) {}
 }
 async function updateStatus(id: number, status: string) {
-  await api.patch(`/cycles/${id}/status`, { status })
-  ElMessage.success('状态更新成功'); fetchCycles()
+  try {
+    const res: any = await api.patch(`/cycles/${id}/status`, { status })
+    if (res.success) {
+      ElMessage.success('状态更新成功')
+      fetchCycles()
+    } else {
+      ElMessage.error(res.error || '状态更新失败')
+    }
+  } catch (e: any) {}
 }
 </script>

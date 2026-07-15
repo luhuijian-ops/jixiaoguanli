@@ -81,9 +81,18 @@ function isSelf(row: any) {
 
 async function fetchData() {
   loading.value = true
-  const res: any = await api.get('/interviews')
-  interviews.value = res.data
-  loading.value = false
+  try {
+    const res: any = await api.get('/interviews')
+    if (res.success) {
+      interviews.value = res.data
+    } else {
+      ElMessage.error(res.error || '加载失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(fetchData)
@@ -113,14 +122,20 @@ function openSignDialog(row: any) {
 }
 
 async function submit() {
-  if (isEdit.value) {
-    await api.put(`/interviews/${current.value.id}`, form.value)
-  } else {
-    await api.post('/interviews', form.value)
+  try {
+    const res: any = isEdit.value
+      ? await api.put(`/interviews/${current.value.id}`, form.value)
+      : await api.post('/interviews', form.value)
+    if (res.success) {
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '操作失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
   }
-  ElMessage.success('保存成功')
-  dialogVisible.value = false
-  fetchData()
 }
 
 async function submitSign() {
@@ -128,9 +143,17 @@ async function submitSign() {
     ElMessage.error('请输入姓名')
     return
   }
-  await api.post(`/interviews/${current.value.id}/sign`, { signature: signature.value })
-  ElMessage.success('签字确认成功')
-  signVisible.value = false
-  fetchData()
+  try {
+    const res: any = await api.post(`/interviews/${current.value.id}/sign`, { signature: signature.value })
+    if (res.success) {
+      ElMessage.success('签字确认成功')
+      signVisible.value = false
+      fetchData()
+    } else {
+      ElMessage.error(res.error || '操作失败')
+    }
+  } catch (e: any) {
+    // api interceptor already shows HTTP errors; do nothing
+  }
 }
 </script>

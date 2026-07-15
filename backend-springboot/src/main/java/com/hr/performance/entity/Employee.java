@@ -1,5 +1,7 @@
 package com.hr.performance.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -46,24 +48,31 @@ public class Employee {
 
     @ManyToOne
     @JoinColumn(name = "departmentId", insertable = false, updatable = false)
+    @JsonIgnoreProperties({"employees", "manager"})
     private Department department;
 
     @ManyToOne
     @JoinColumn(name = "managerId", insertable = false, updatable = false)
+    @JsonIgnoreProperties({"manager", "department", "managedDepartment", "subordinates", "goals", "evaluations", "results"})
     private Employee manager;
 
     @OneToMany(mappedBy = "manager")
+    @JsonIgnore
     private List<Employee> subordinates;
 
     @OneToOne(mappedBy = "manager")
+    @JsonIgnore
     private Department managedDepartment;
 
     @OneToMany(mappedBy = "employee")
+    @JsonIgnore
     private List<PerformanceGoal> goals;
 
     @OneToMany(mappedBy = "evaluatee")
+    @JsonIgnore
     private List<Evaluation> evaluations;
 
     @OneToMany(mappedBy = "employee")
+    @JsonIgnore
     private List<PerformanceResult> results;
 }
