@@ -58,8 +58,8 @@
         <el-table-column label="说明" min-width="140">
           <template #default="{row}"><el-input v-model="row.description" size="small" /></template>
         </el-table-column>
-        <el-table-column label="权重" width="100">
-          <template #default="{row}"><el-input-number v-model="row.weight" :min="0" :max="1" :step="0.05" size="small" style="width:90px" /></template>
+        <el-table-column label="权重" width="110">
+          <template #default="{row}"><el-input-number v-model="row.weight" :min="0" :max="100" :step="5" size="small" style="width:95px" /></template>
         </el-table-column>
         <el-table-column label="单位" width="100">
           <template #default="{row}"><el-input v-model="row.unit" size="small" /></template>
@@ -216,7 +216,7 @@ function openViewDialog(row: any) {
 }
 
 function addItem() {
-  form.value.items.push({ name: '', description: '', weight: 0.1, unit: '', targetValue: '' })
+  form.value.items.push({ name: '', description: '', weight: 10, unit: '', targetValue: '' })
 }
 
 function removeItem(index: number) {
@@ -226,6 +226,11 @@ function removeItem(index: number) {
 async function submit() {
   if (!form.value.name || !form.value.applicablePosition) {
     ElMessage.error('请填写模板名称和适用岗位')
+    return
+  }
+  const totalWeight = (form.value.items || []).reduce((sum: number, it: any) => sum + (Number(it.weight) || 0), 0)
+  if (Math.abs(totalWeight - 100) > 0.001) {
+    ElMessage.error(`指标权重之和必须等于 100，当前为 ${totalWeight.toFixed(2)}`)
     return
   }
   try {

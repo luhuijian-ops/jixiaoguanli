@@ -52,13 +52,21 @@ public class EmployeeService {
 
     @Transactional
     public ApiResponse<Employee> create(Map<String, Object> body) {
+        // 必填预检：在进入 SQL 前用具体字段名拦下，避免落到 NOT NULL 兜底消息
+        // —— 用户反馈 2026-07-17：添加员工"数据冲突"消息太笼统，需要看到具体字段
         String email = (String) body.get("email");
+        if (email == null || email.isBlank()) throw new RuntimeException("email 不能为空");
         if (userRepo.existsByEmail(email)) throw new RuntimeException("邮箱已被使用");
+        if (body.get("password") == null || ((String) body.get("password")).isBlank()) throw new RuntimeException("password 不能为空");
+        if (body.get("name") == null || ((String) body.get("name")).isBlank()) throw new RuntimeException("name 不能为空");
         String empNo = (String) body.get("employeeNo");
         if (empNo == null || empNo.isBlank()) {
-            throw new RuntimeException("请输入工号");
+            throw new RuntimeException("employeeNo 不能为空");
         }
         if (empRepo.existsByEmployeeNo(empNo)) throw new RuntimeException("工号已存在");
+        if (body.get("position") == null || ((String) body.get("position")).isBlank()) throw new RuntimeException("position 不能为空");
+        if (body.get("level") == null || ((String) body.get("level")).isBlank()) throw new RuntimeException("level 不能为空");
+        if (body.get("entryDate") == null) throw new RuntimeException("entryDate 不能为空");
 
         User user = new User();
         user.setEmail(email);

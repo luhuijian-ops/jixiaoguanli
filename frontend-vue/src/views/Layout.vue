@@ -5,6 +5,7 @@
       <el-menu :default-active="route.path" router>
         <el-menu-item index="/dashboard"><el-icon><Odometer /></el-icon>仪表盘</el-menu-item>
         <el-menu-item index="/employees"><el-icon><User /></el-icon>员工管理</el-menu-item>
+        <el-menu-item index="/my-tasks"><el-icon><Bell /></el-icon>我的待办</el-menu-item>
         <el-sub-menu index="/evaluation">
           <template #title><el-icon><EditPen /></el-icon>绩效评价</template>
           <el-menu-item index="/evaluation">评价记录</el-menu-item>
@@ -43,6 +44,7 @@
           <el-menu-item index="/users">用户管理</el-menu-item>
           <el-menu-item index="/data-permissions">数据权限</el-menu-item>
           <el-menu-item index="/evaluation-weights">评价权重</el-menu-item>
+          <el-menu-item index="/workflow-definitions">流程定义</el-menu-item>
           <el-menu-item index="/bonus-configs">奖金/调薪</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/calibration-meetings"><el-icon><DataAnalysis /></el-icon>校准会议</el-menu-item>

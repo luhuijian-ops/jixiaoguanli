@@ -24,6 +24,9 @@ public class Department {
     @Column(name = "managerId")
     private Integer managerId;
 
+    @Column(name = "parentId")
+    private Integer parentId;
+
     @Column(name = "createdAt", updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -31,6 +34,15 @@ public class Department {
     @JoinColumn(name = "managerId", insertable = false, updatable = false)
     @JsonIgnoreProperties({"department", "managedDepartment", "subordinates", "manager", "goals", "evaluations", "results"})
     private Employee manager;
+
+    @ManyToOne
+    @JoinColumn(name = "parentId", insertable = false, updatable = false)
+    @JsonIgnoreProperties({"employees", "manager", "parent", "children"})
+    private Department parent;
+
+    @OneToMany(mappedBy = "parent")
+    @JsonIgnore
+    private List<Department> children;
 
     @OneToMany(mappedBy = "department")
     @JsonIgnore

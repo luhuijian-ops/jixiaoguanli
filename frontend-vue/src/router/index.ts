@@ -30,6 +30,8 @@ import BonusConfigPage from '../views/BonusConfigPage.vue'
 import WorkReportPage from '../views/WorkReportPage.vue'
 import WorkReportReviewPage from '../views/WorkReportReviewPage.vue'
 import UserList from '../views/UserList.vue'
+import WorkflowDefinitionPage from '../views/WorkflowDefinitionPage.vue'
+import MyTaskPage from '../views/MyTaskPage.vue'
 
 const routes = [
   { path: '/login', name: 'Login', component: Login },
@@ -66,6 +68,8 @@ const routes = [
       { path: 'work-reports', component: WorkReportPage },
       { path: 'work-reports/review', component: WorkReportReviewPage },
       { path: 'users', component: UserList },
+      { path: 'workflow-definitions', component: WorkflowDefinitionPage },
+      { path: 'my-tasks', component: MyTaskPage },
     ],
   },
 ]

@@ -49,6 +49,12 @@ public class PerformanceGoal {
     @Column(nullable = false, length = 20)
     private String status = "DRAFT";
 
+    @Column(name = "source", nullable = false, length = 20, columnDefinition = "VARCHAR(20) DEFAULT 'TEMPLATE'")
+    private String source = "TEMPLATE";
+
+    @Column(name = "templateItemId")
+    private Integer templateItemId;
+
     @Column(name = "createdAt", updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 

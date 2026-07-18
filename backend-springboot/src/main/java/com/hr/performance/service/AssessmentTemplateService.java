@@ -125,8 +125,10 @@ public class AssessmentTemplateService {
                         g.setEmployeeId(emp.getId());
                         g.setTitle(item.getName());
                         g.setDescription(item.getDescription());
-                        g.setWeight(item.getWeight());
+                        g.setWeight(item.getWeight() != null ? item.getWeight() : 0);
                         g.setTargetValue(item.getTargetValue());
+                        g.setSource("TEMPLATE");
+                        g.setTemplateItemId(item.getId());
                         goalRepo.save(g);
                         created++;
                     }

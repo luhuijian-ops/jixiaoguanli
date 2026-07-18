@@ -17,8 +17,14 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res.data,
   (err: any) => {
-    const msg = err.response?.data?.error || '请求失败'
-    if (err.response?.status === 401) {
+    const data = err.response?.data
+    const status = err.response?.status
+    const msg =
+      data?.error ||
+      data?.message ||
+      (!err.response ? '网络异常，请检查服务是否运行' : '请求失败')
+
+    if (status === 401) {
       localStorage.removeItem('token')
       window.location.href = '/login'
     } else {

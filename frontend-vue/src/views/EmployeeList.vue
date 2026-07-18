@@ -14,9 +14,10 @@
       <el-table-column prop="position" label="职位" width="140" />
       <el-table-column prop="level" label="职级" width="80" />
       <el-table-column label="状态" width="80"><template #default="{row}"><el-tag :type="row.user?.isActive ? 'success' : 'danger'">{{ row.user?.isActive ? '在职' : '离职' }}</el-tag></template></el-table-column>
-      <el-table-column label="操作" width="150">
+      <el-table-column label="操作" width="220">
         <template #default="{row}">
           <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
+          <el-button link type="primary" @click="goCustomGoals(row)">自定义指标</el-button>
           <el-popconfirm title="确定删除?" @confirm="handleDelete(row.id)"><template #reference><el-button link type="danger">删除</el-button></template></el-popconfirm>
         </template>
       </el-table-column>
@@ -26,18 +27,18 @@
     <el-dialog :title="editing ? '编辑员工' : '添加员工'" v-model="dialogVisible" width="600">
       <el-form :model="form" label-width="80">
         <template v-if="!editing">
-          <el-form-item label="邮箱"><el-input v-model="form.email" /></el-form-item>
-          <el-form-item label="密码"><el-input v-model="form.password" type="password" /></el-form-item>
+          <el-form-item label="邮箱 *" :required="true"><el-input v-model="form.email" /></el-form-item>
+          <el-form-item label="密码 *" :required="true"><el-input v-model="form.password" type="password" /></el-form-item>
         </template>
-        <el-form-item label="姓名"><el-input v-model="form.name" /></el-form-item>
-        <el-form-item label="工号"><el-input v-model="form.employeeNo" :disabled="!!editing" /></el-form-item>
+        <el-form-item label="姓名 *" :required="true"><el-input v-model="form.name" /></el-form-item>
+        <el-form-item label="工号 *" :required="true"><el-input v-model="form.employeeNo" :disabled="!!editing" /></el-form-item>
         <el-form-item label="部门">
           <el-select v-model="form.departmentId" clearable><el-option v-for="d in departments" :key="d.id" :label="d.name" :value="d.id" /></el-select>
         </el-form-item>
-        <el-form-item label="职位"><el-input v-model="form.position" /></el-form-item>
-        <el-form-item label="职级"><el-input v-model="form.level" placeholder="如 P5, M3" /></el-form-item>
+        <el-form-item label="职位 *" :required="true"><el-input v-model="form.position" /></el-form-item>
+        <el-form-item label="职级 *" :required="true"><el-input v-model="form.level" placeholder="如 P5, M3" /></el-form-item>
         <el-form-item label="潜力分"><el-input-number v-model="form.potentialScore" :min="0" :max="100" style="width:100%" /></el-form-item>
-        <el-form-item label="入职日期"><el-date-picker v-model="form.entryDate" style="width:100%" /></el-form-item>
+        <el-form-item label="入职日期 *" :required="true"><el-date-picker v-model="form.entryDate" style="width:100%" /></el-form-item>
         <el-form-item label="电话"><el-input v-model="form.phone" /></el-form-item>
       </el-form>
       <template #footer>
@@ -102,8 +103,11 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import api from '../api/request'
+
+const router = useRouter()
 
 const employees = ref<any[]>([])
 const departments = ref<any[]>([])
@@ -158,6 +162,10 @@ function openDialog(row?: any) {
   editing.value = row || null
   form.value = row ? { ...row, entryDate: row.entryDate?.slice(0,10) } : {}
   dialogVisible.value = true
+}
+
+function goCustomGoals(row: any) {
+  router.push({ path: '/performance', query: { tab: 'goals', employeeId: row.id } })
 }
 
 async function submit() {

@@ -47,6 +47,8 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = ''
     user.value = null
     localStorage.removeItem('token')
+    localStorage.removeItem('remember_login')
+    localStorage.removeItem('saved_email')
     delete api.defaults.headers.Authorization
   }
 

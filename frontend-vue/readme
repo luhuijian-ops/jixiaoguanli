@@ -3,14 +3,15 @@ mysql数据库:hr_performance
 
 打开前端 Terminal → npm install（首次）→ npm run dev
 
+npm run build
+
 npm run dev
 
-前端登录：
 
 邮箱:    admin@hr.com
 新密码：admin@lhj
 
-admin@163.com
+admin@163.com    【√】
 新密码：admin@lhj
 
 

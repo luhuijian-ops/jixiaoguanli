@@ -77,17 +77,65 @@ public class PerformanceController {
                 return ResponseEntity.ok(ApiResponse.ok(java.util.Collections.emptyList()));
             }
         }
+        if (employeeId != null && !canViewEmployee(auth, employeeId)) {
+            return ResponseEntity.ok(ApiResponse.fail("无权查看该员工的指标"));
+        }
         return ResponseEntity.ok(perfService.listGoals(cycleId, employeeId));
     }
 
     @PostMapping("/goals")
-    public ResponseEntity<ApiResponse<PerformanceGoal>> createGoal(@RequestBody Map<String, Object> body) {
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiResponse<PerformanceGoal>> createGoal(@RequestBody Map<String, Object> body,
+                                                                     @RequestHeader("Authorization") String auth) {
+        Integer employeeId = ((Number) body.get("employeeId")).intValue();
+        if (!canViewEmployee(auth, employeeId)) {
+            return ResponseEntity.ok(ApiResponse.fail("无权操作该员工的指标"));
+        }
         return ResponseEntity.ok(perfService.createGoal(body));
     }
 
     @PutMapping("/goals/{id}")
-    public ResponseEntity<ApiResponse<PerformanceGoal>> updateGoal(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiResponse<PerformanceGoal>> updateGoal(@PathVariable Integer id,
+                                                                     @RequestBody Map<String, Object> body,
+                                                                     @RequestHeader("Authorization") String auth) {
+        PerformanceGoal g = perfService.getGoalById(id);
+        if (g == null) {
+            return ResponseEntity.ok(ApiResponse.fail("目标不存在"));
+        }
+        if (!canViewEmployee(auth, g.getEmployeeId())) {
+            return ResponseEntity.ok(ApiResponse.fail("无权操作该员工的指标"));
+        }
         return ResponseEntity.ok(perfService.updateGoal(id, body));
+    }
+
+    @DeleteMapping("/goals/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiResponse<Void>> deleteGoal(@PathVariable Integer id,
+                                                           @RequestHeader("Authorization") String auth) {
+        PerformanceGoal g = perfService.getGoalById(id);
+        if (g == null) {
+            return ResponseEntity.ok(ApiResponse.fail("目标不存在"));
+        }
+        if (!canViewEmployee(auth, g.getEmployeeId())) {
+            return ResponseEntity.ok(ApiResponse.fail("无权操作该员工的指标"));
+        }
+        return ResponseEntity.ok(perfService.deleteGoal(id));
+    }
+
+    @PostMapping("/goals/replace-custom")
+    @PreAuthorize("hasAnyRole('ADMIN','HR','MANAGER')")
+    public ResponseEntity<ApiResponse<Void>> replaceCustomGoals(@RequestBody Map<String, Object> body,
+                                                                  @RequestHeader("Authorization") String auth) {
+        Integer cycleId = ((Number) body.get("cycleId")).intValue();
+        Integer employeeId = ((Number) body.get("employeeId")).intValue();
+        if (!canViewEmployee(auth, employeeId)) {
+            return ResponseEntity.ok(ApiResponse.fail("无权操作该员工的指标"));
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) body.get("items");
+        Integer operatorId = jwtUtil.getUserId(auth.substring(7));
+        return ResponseEntity.ok(perfService.replaceCustomGoals(cycleId, employeeId, items, operatorId));
     }
 
     @GetMapping("/goals/tree")
