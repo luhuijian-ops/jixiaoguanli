@@ -1,0 +1,73 @@
+/* ============================================
+   全局样式 - HR 绩效系统
+   目标：柔和护眼的低饱和蓝灰背景 + 卡片层次感
+   ============================================ */
+
+html, body, #app {
+  background: #f0f4f9;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+/* 主内容区：左右 24px 外边距，居中 */
+.el-main {
+  padding: 20px 24px !important;
+  background: transparent !important;
+}
+
+/* 卡片容器：白色 + 圆角 + 轻阴影 */
+.el-card {
+  background: #ffffff !important;
+  border: none !important;
+  border-radius: 12px !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06) !important;
+  margin-bottom: 16px;
+  transition: box-shadow 0.2s ease;
+}
+
+.el-card:hover {
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 卡片头部：分隔线 + 内边距 */
+.el-card__header {
+  padding: 16px 20px !important;
+  border-bottom: 1px solid #f0f0f0 !important;
+}
+
+/* 卡片主体：舒适内边距 */
+.el-card__body {
+  padding: 20px !important;
+}
+
+/* 表单元素间距 */
+.el-form-item {
+  margin-bottom: 18px;
+}
+
+/* 表格行悬浮效果 */
+.el-table__row:hover > td {
+  background-color: #f7faff !important;
+}
+
+/* 按钮主色微调 */
+.el-button--primary {
+  --el-button-bg-color: #4a7bf7;
+  --el-button-border-color: #4a7bf7;
+  --el-button-hover-bg-color: #6294ff;
+  --el-button-hover-border-color: #6294ff;
+}
+
+/* 顶部 header 与左侧 aside 优化 */
+.el-header {
+  background: #ffffff !important;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.el-aside {
+  background: #ffffff !important;
+  border-right: 1px solid #ebeef5;
+}

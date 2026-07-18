@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>绩效系统 - 工作流引擎实施与配置指南</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --success: #16a34a;
+            --warning: #ca8a04;
+            --danger: #dc2626;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --text-secondary: #64748b;
+            --border: #e2e8f0;
+            --code-bg: #f1f5f9;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.7;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            padding: 24px;
+        }
+        header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            padding: 40px 24px;
+            border-radius: 16px;
+            margin-bottom: 32px;
+        }
+        header h1 { margin: 0 0 12px; font-size: 2rem; }
+        header p { margin: 0; opacity: 0.9; font-size: 1.05rem; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 28px;
+            margin-bottom: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+        h2 {
+            color: var(--primary-dark);
+            margin-top: 0;
+            padding-bottom: 12px;
+            border-bottom: 2px solid var(--border);
+        }
+        h3 { color: var(--text); margin-top: 28px; }
+        .badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .badge-success { background: #dcfce7; color: var(--success); }
+        .badge-warning { background: #fef9c3; color: var(--warning); }
+        .badge-danger { background: #fee2e2; color: var(--danger); }
+        .badge-info { background: #dbeafe; color: var(--primary-dark); }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 16px 0;
+            font-size: 0.95rem;
+        }
+        th, td {
+            border: 1px solid var(--border);
+            padding: 12px;
+            text-align: left;
+        }
+        th { background: var(--code-bg); font-weight: 600; }
+        code, pre {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            background: var(--code-bg);
+            border-radius: 6px;
+        }
+        code { padding: 2px 6px; font-size: 0.9em; }
+        pre {
+            padding: 16px;
+            overflow-x: auto;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            border: 1px solid var(--border);
+        }
+        .step {
+            display: flex;
+            gap: 16px;
+            margin: 20px 0;
+            align-items: flex-start;
+        }
+        .step-number {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+        .step-content { flex: 1; }
+        .alert {
+            border-left: 4px solid;
+            padding: 16px 20px;
+            margin: 20px 0;
+            border-radius: 0 8px 8px 0;
+            background: #f8fafc;
+        }
+        .alert-warning { border-color: var(--warning); background: #fefce8; }
+        .alert-danger { border-color: var(--danger); background: #fef2f2; }
+        .alert-info { border-color: var(--primary); background: #eff6ff; }
+        .toc {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px 24px;
+            margin-bottom: 24px;
+        }
+        .toc ul { margin: 0; padding-left: 20px; }
+        .toc li { margin: 8px 0; }
+        .toc a { color: var(--primary); text-decoration: none; }
+        .toc a:hover { text-decoration: underline; }
+        .checklist { list-style: none; padding: 0; }
+        .checklist li {
+            padding: 10px 0 10px 32px;
+            position: relative;
+            border-bottom: 1px dashed var(--border);
+        }
+        .checklist li:before {
+            content: "☐";
+            position: absolute;
+            left: 0;
+            color: var(--primary);
+            font-size: 1.2rem;
+        }
+        footer {
+            text-align: center;
+            color: var(--text-secondary);
+            padding: 32px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>绩效系统 · 工作流引擎实施与配置指南</h1>
+            <p>针对本轮「RESULT_PUBLISH 结果发布审批链」调增的系统实施与配置说明</p>
+        </header>
+
+        <div class="toc">
+            <strong>目录</strong>
+            <ul>
+                <li><a href="#overview">一、调增内容概述</a></li>
+                <li><a href="#env">二、环境准备与部署</a></li>
+                <li><a href="#definition">三、流程定义配置</a></li>
+                <li><a href="#assignee">四、审批人解析规则</a></li>
+                <li><a href="#result-publish">五、RESULT_PUBLISH 业务接入</a></li>
+                <li><a href="#api">六、关键 API 清单</a></li>
+                <li><a href="#test">七、端到端验证</a></li>
+                <li><a href="#ops">八、运维与排障</a></li>
+            </ul>
+        </div>
+
+        <section class="card" id="overview">
+            <h2>一、调增内容概述</h2>
+            <p>本次调增在原有绩效系统上引入了可配置的工作流引擎，并将「考核结果发布」环节（<code>RESULT_PUBLISH</code>）接入审批链。审批通过后，系统自动将绩效周期状态从 <code>REVIEWING</code> 流转至 <code>COMPLETED</code>，并触发结果计算。</p>
+
+            <h3>1.1 新增/调整的核心能力</h3>
+            <table>
+                <tr>
+                    <th>能力</th>
+                    <th>说明</th>
+                    <th>状态</th>
+                </tr>
+                <tr>
+                    <td>流程定义管理</td>
+                    <td>支持通过 API/前端页面配置审批流程、节点、审批人、会签规则</td>
+                    <td><span class="badge badge-success">已完成</span></td>
+                </tr>
+                <tr>
+                    <td>审批任务流转</td>
+                    <td>支持通过、驳回、会签（requiredApprovals）、同级任务取消</td>
+                    <td><span class="badge badge-success">已完成</span></td>
+                </tr>
+                <tr>
+                    <td>审批人解析</td>
+                    <td>支持 USER / ROLE / DEPARTMENT / RELATIONSHIP / REPORTING_LINE 等解析类型</td>
+                    <td><span class="badge badge-success">已完成</span></td>
+                </tr>
+                <tr>
+                    <td>业务回调解耦</td>
+                    <td>审批完成后通过 Spring 事件 + AFTER_COMMIT + REQUIRES_NEW 触发业务回调</td>
+                    <td><span class="badge badge-success">已完成</span></td>
+                </tr>
+                <tr>
+                    <td>返回 DTO 规范化</td>
+                    <td>审批/任务详情等接口不再返回裸 Map，统一返回类型化 DTO</td>
+                    <td><span class="badge badge-success">已完成</span></td>
+                </tr>
+                <tr>
+                    <td>前端类型强化</td>
+                    <td>WorkflowDefinitionPage、PerformancePage 等页面补充 TypeScript 接口</td>
+                    <td><span class="badge badge-success">已完成</span></td>
+                </tr>
+            </table>
+
+            <h3>1.2 关键文件位置</h3>
+            <ul>
+                <li>回调实现：<code>backend-springboot/src/main/java/com/hr/performance/service/workflow/ResultPublishCallback.java</code></li>
+                <li>事件监听：<code>backend-springboot/src/main/java/com/hr/performance/service/workflow/WorkflowInstanceEventListener.java</code></li>
+                <li>引擎核心：<code>backend-springboot/src/main/java/com/hr/performance/service/workflow/WorkflowEngineService.java</code></li>
+                <li>流程定义前端：<code>frontend-vue/src/views/WorkflowDefinitionPage.vue</code></li>
+                <li>周期管理前端：<code>frontend-vue/src/views/PerformancePage.vue</code></li>
+            </ul>
+        </section>
+
+        <section class="card" id="env">
+            <h2>二、环境准备与部署</h2>
+
+            <h3>2.1 前置依赖</h3>
+            <table>
+                <tr><th>依赖</th><th>版本要求</th><th>用途</th></tr>
+                <tr><td>JDK</td><td>17+</td><td>Spring Boot 3 运行</td></tr>
+                <tr><td>Maven</td><td>3.8+</td><td>后端构建</td></tr>
+                <tr><td>MySQL</td><td>8.0+</td><td>业务数据库</td></tr>
+                <tr><td>Node.js</td><td>18+</td><td>前端构建</td></tr>
+            </table>
+
+            <h3>2.2 后端部署步骤</h3>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <strong>编译打包</strong>
+                    <pre><code>cd backend-springboot
+mvn clean package -DskipTests</code></pre>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    <strong>启动服务</strong>
+                    <pre><code>cd backend-springboot
+mvn spring-boot:run
+# 或使用 jar 启动
+java -jar target/performance-0.0.1-SNAPSHOT.jar</code></pre>
+                    <p>默认端口为 <code>3001</code>，可通过 <code>application.yml</code> 中的 <code>server.port</code> 调整。</p>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-content">
+                    <strong>确认启动成功</strong>
+                    <p>观察日志中无异常堆栈，且出现类似：</p>
+                    <pre><code>Started PerformanceApplication in x.x seconds</code></pre>
+                </div>
+            </div>
+
+            <h3>2.3 前端部署步骤</h3>
+            <pre><code>cd frontend-vue
+npm install
+npm run build
+npm run preview   # 预览生产构建
+# 或开发模式
+npm run dev</code></pre>
+
+            <div class="alert alert-warning">
+                <strong>注意：</strong>首次部署前请确认 MySQL 数据库已初始化，表结构由 JPA/Hibernate 根据实体自动创建（<code>spring.jpa.hibernate.ddl-auto</code> 建议生产环境使用 <code>validate</code> 或脚本建表）。
+            </div>
+        </section>
+
+        <section class="card" id="definition">
+            <h2>三、流程定义配置</h2>
+
+            <h3>3.1 配置入口</h3>
+            <p>登录前端后，进入「流程定义」菜单（<code>WorkflowDefinitionPage.vue</code>），可新增/编辑/启用流程定义。</p>
+
+            <h3>3.2 流程定义字段说明</h3>
+            <table>
+                <tr><th>字段</th><th>必填</th><th>说明</th></tr>
+                <tr><td>workflowType</td><td>是</td><td>流程类型标识，如 <code>RESULT_PUBLISH</code>。同一类型同一时间只能有一个 <code>active=true</code> 的定义。</td></tr>
+                <tr><td>name</td><td>是</td><td>流程名称，用于展示。</td></tr>
+                <tr><td>description</td><td>否</td><td>流程说明。</td></tr>
+                <tr><td>active</td><td>是</td><td>是否启用。启用新定义前需先停用旧定义。</td></tr>
+                <tr><td>nodes</td><td>是</td><td>审批节点数组，按 <code>sequence</code> 顺序执行。</td></tr>
+            </table>
+
+            <h3>3.3 节点字段说明</h3>
+            <table>
+                <tr><th>字段</th><th>必填</th><th>说明</th></tr>
+                <tr><td>nodeKey</td><td>是</td><td>节点唯一标识，如 <code>hr_review</code>。</td></tr>
+                <tr><td>nodeName</td><td>是</td><td>节点名称，用于通知标题展示。</td></tr>
+                <tr><td>sequence</td><td>是</td><td>节点顺序，从 1 开始递增。</td></tr>
+                <tr><td>assigneeType</td><td>是</td><td>审批人解析类型，详见第四节。</td></tr>
+                <tr><td>assigneeValue</td><td>是</td><td>解析值，如用户 ID、角色编码、关系类型等。</td></tr>
+                <tr><td>requiredApprovals</td><td>是</td><td>该节点需要至少几人审批通过才进入下一节点，用于会签。</td></tr>
+                <tr><td>allowReject</td><td>是</td><td>该节点是否允许驳回。</td></tr>
+            </table>
+
+            <h3>3.4 RESULT_PUBLISH 推荐配置示例</h3>
+            <pre><code>{
+  "workflowType": "RESULT_PUBLISH",
+  "name": "结果发布审批",
+  "description": "考核周期结果发布前需经 HR 复核",
+  "active": true,
+  "nodes": [
+    {
+      "nodeKey": "hr_review",
+      "nodeName": "HR复核",
+      "sequence": 1,
+      "assigneeType": "ROLE",
+      "assigneeValue": "HR",
+      "requiredApprovals": 1,
+      "allowReject": true
+    }
+  ]
+}</code></pre>
+
+            <div class="alert alert-info">
+                <strong>提示：</strong>若通过 API 直接创建，需先调用 <code>/api/auth/login</code> 获取 JWT Token，并在请求头中携带 <code>Authorization: Bearer {token}</code>。
+            </div>
+        </section>
+
+        <section class="card" id="assignee">
+            <h2>四、审批人解析规则</h2>
+            <p>引擎根据节点配置的 <code>assigneeType</code> 和 <code>assigneeValue</code> 解析出具体审批人（userId）。</p>
+
+            <table>
+                <tr><th>assigneeType</th><th>assigneeValue 示例</th><th>解析逻辑</th></tr>
+                <tr><td><code>USER</code></td><td><code>1</code></td><td>直接指定用户 ID。</td></tr>
+                <tr><td><code>ROLE</code></td><td><code>HR</code> / <code>ADMIN</code></td><td>解析拥有该角色的所有用户。</td></tr>
+                <tr><td><code>DEPARTMENT</code></td><td><code>3</code></td><td>解析指定部门的负责人或部门下用户（按实现）。</td></tr>
+                <tr><td><code>RELATIONSHIP</code></td><td><code>MANAGER</code></td><td>根据流程上下文中的 <code>employeeId</code>，解析其关联关系人（如直属经理）。</td></tr>
+                <tr><td><code>REPORTING_LINE</code></td><td><code>LEVEL_1</code></td><td>根据汇报线层级解析审批人。</td></tr>
+            </table>
+
+            <h3>4.1 RESULT_PUBLISH 上下文注入</h3>
+            <p>当绩效周期从 <code>REVIEWING</code> 提交至 <code>COMPLETED</code> 时，系统会启动 <code>RESULT_PUBLISH</code> 流程实例，并在上下文中注入：</p>
+            <pre><code>{
+  "cycleId": 100,
+  "employeeId": 200
+}</code></pre>
+            <p>其中 <code>employeeId</code> 为周期创建人对应的员工 ID，用于 <code>RELATIONSHIP</code> / <code>REPORTING_LINE</code> 类型解析审批人。</p>
+
+            <div class="alert alert-warning">
+                <strong>注意：</strong>若节点使用 <code>RELATIONSHIP</code> 或 <code>REPORTING_LINE</code>，但上下文未注入 <code>employeeId</code>，则该节点可能解析不到审批人，导致流程启动失败。
+            </div>
+        </section>
+
+        <section class="card" id="result-publish">
+            <h2>五、RESULT_PUBLISH 业务接入</h2>
+
+            <h3>5.1 业务触发点</h3>
+            <p>在「绩效管理」页面，当管理员将周期状态从 <code>REVIEWING</code> 更新为 <code>COMPLETED</code> 时，<code>PerformanceService.updateStatus</code> 会：</p>
+            <ol>
+                <li>校验状态流转是否合法；</li>
+                <li>构造流程上下文（含 <code>cycleId</code>、<code>employeeId</code>）；</li>
+                <li>调用 <code>WorkflowEngineService.startInstance("RESULT_PUBLISH", "cycle:{id}", ...)</code> 启动审批流程。</li>
+            </ol>
+
+            <h3>5.2 审批结果回调</h3>
+            <p>流程结束后，<code>WorkflowInstanceEventListener</code> 在原始事务提交后（AFTER_COMMIT）以独立事务（REQUIRES_NEW）调用 <code>ResultPublishCallback</code>：</p>
+            <table>
+                <tr><th>事件</th><th>业务动作</th></tr>
+                <tr><td>审批通过（APPROVED）</td><td>将周期状态置为 <code>COMPLETED</code>，调用 <code>PerformanceService.calculateResults(cycleId)</code> 计算结果，并记录审计日志。</td></tr>
+                <tr><td>审批驳回（REJECTED）</td><td>周期保持 <code>REVIEWING</code>，仅记录审计日志。</td></tr>
+            </table>
+
+            <h3>5.3 状态流转图</h3>
+            <pre><code>DRAFT ──&gt; ACTIVE ──&gt; REVIEWING ──[提交结果发布审批]──&gt; RESULT_PUBLISH 审批中
+                                              │
+                        ┌─────────────────────┘
+                        ▼
+              驳回：保持 REVIEWING
+              通过：COMPLETED + calculateResults()</code></pre>
+        </section>
+
+        <section class="card" id="api">
+            <h2>六、关键 API 清单</h2>
+
+            <h3>6.1 认证</h3>
+            <table>
+                <tr><th>接口</th><th>方法</th><th>说明</th></tr>
+                <tr><td><code>/api/auth/register</code></td><td>POST</td><td>注册用户</td></tr>
+                <tr><td><code>/api/auth/login</code></td><td>POST</td><td>登录获取 JWT</td></tr>
+            </table>
+
+            <h3>6.2 流程定义</h3>
+            <table>
+                <tr><th>接口</th><th>方法</th><th>说明</th></tr>
+                <tr><td><code>/api/workflow-definitions</code></td><td>POST/GET</td><td>创建/查询流程定义</td></tr>
+                <tr><td><code>/api/workflow-definitions/{id}</code></td><td>PUT/GET/DELETE</td><td>更新/查询/删除</td></tr>
+            </table>
+
+            <h3>6.3 审批任务</h3>
+            <table>
+                <tr><th>接口</th><th>方法</th><th>说明</th></tr>
+                <tr><td><code>/api/my-workflow-tasks</code></td><td>GET</td><td>查询当前用户待办/已办</td></tr>
+                <tr><td><code>/api/workflow-tasks/{id}</code></td><td>GET</td><td>查询任务详情（返回 DTO）</td></tr>
+                <tr><td><code>/api/workflow-tasks/{id}/approve</code></td><td>POST</td><td>审批通过</td></tr>
+                <tr><td><code>/api/workflow-tasks/{id}/reject</code></td><td>POST</td><td>审批驳回</td></tr>
+            </table>
+
+            <h3>6.4 绩效周期</h3>
+            <table>
+                <tr><th>接口</th><th>方法</th><th>说明</th></tr>
+                <tr><td><code>/api/cycles</code></td><td>POST/GET</td><td>创建/查询周期</td></tr>
+                <tr><td><code>/api/cycles/{id}</code></td><td>GET</td><td>查询周期详情</td></tr>
+                <tr><td><code>/api/cycles/{id}/status</code></td><td>PATCH</td><td>更新周期状态</td></tr>
+            </table>
+        </section>
+
+        <section class="card" id="test">
+            <h2>七、端到端验证</h2>
+
+            <h3>7.1 验证脚本</h3>
+            <p>项目已提供 PowerShell E2E 脚本 <code>e2e_test.ps1</code>，可直接执行：</p>
+            <pre><code>cd D:\AIcode\jixiao
+.\e2e_test.ps1</code></pre>
+            <p>脚本会依次完成：注册管理员 → 创建流程定义 → 创建周期 → 提交流转 → 查询待办 → 审批通过 → 验证周期状态 → 重复提交拦截 → 任务详情 DTO 验证。</p>
+
+            <h3>7.2 手动验证步骤</h3>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">登录前端，进入「流程定义」，创建 <code>RESULT_PUBLISH</code> 流程并启用。</div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">进入「绩效管理」，新建周期，依次点击「激活」→「开始评审」→「完成评审/发布结果」。</div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-content">进入审批人账号的「我的待办」，查看 <code>RESULT_PUBLISH</code> 任务。</div>
+            </div>
+            <div class="step">
+                <div class="step-number">4</div>
+                <div class="step-content">审批通过后，回到周期列表，确认状态变为 <code>COMPLETED</code>。</div>
+            </div>
+            <div class="step">
+                <div class="step-number">5</div>
+                <div class="step-content">再次尝试将同一周期置为 <code>COMPLETED</code>，应收到「该业务已存在进行中的流程实例」错误。</div>
+            </div>
+
+            <h3>7.3 预期结果清单</h3>
+            <ul class="checklist">
+                <li>审批通过 → 周期状态变为 <code>COMPLETED</code></li>
+                <li>审批驳回 → 周期状态保持 <code>REVIEWING</code></li>
+                <li>重复提交 <code>COMPLETED</code> → 返回 400 错误</li>
+                <li>任务详情接口返回结构化 DTO（task / instance / history / nodes）</li>
+                <li>同一流程类型只能存在一个 active 定义</li>
+            </ul>
+        </section>
+
+        <section class="card" id="ops">
+            <h2>八、运维与排障</h2>
+
+            <h3>8.1 关键日志</h3>
+            <table>
+                <tr><th>日志位置</th><th>说明</th></tr>
+                <tr><td>控制台 / <code>backend-springboot/backend.log</code></td><td>Spring Boot 运行日志</td></tr>
+            </table>
+
+            <h3>8.2 常见问题</h3>
+            <table>
+                <tr><th>现象</th><th>可能原因</th><th>处理建议</th></tr>
+                <tr>
+                    <td>创建流程定义时报「已存在启用的流程定义」</td>
+                    <td>同一 <code>workflowType</code> 已有 active 定义</td>
+                    <td>先停用旧定义，或将新定义设为 <code>active=false</code>。</td>
+                </tr>
+                <tr>
+                    <td>提交周期到 COMPLETED 后无待办产生</td>
+                    <td>节点解析不到审批人，或流程定义未启用</td>
+                    <td>检查 <code>assigneeType/assigneeValue</code>、上下文 <code>employeeId</code>、定义是否 active。</td>
+                </tr>
+                <tr>
+                    <td>审批通过后周期状态未变</td>
+                    <td>回调事务未生效，或监听器异常</td>
+                    <td>检查日志中 <code>WorkflowInstanceEventListener</code> 与 <code>ResultPublishCallback</code> 的日志。</td>
+                </tr>
+                <tr>
+                    <td>重复提交未拦截</td>
+                    <td>原流程实例已结束，或业务 Key 不匹配</td>
+                    <td>确认实例状态为 <code>ACTIVE</code>，业务 Key 为 <code>cycle:{id}</code>。</td>
+                </tr>
+                <tr>
+                    <td>前端 TypeScript 报错</td>
+                    <td>新增接口类型未同步</td>
+                    <td>运行 <code>npx vue-tsc --noEmit</code> 检查并修复类型。</td>
+                </tr>
+            </table>
+
+            <h3>8.3 重启/回滚建议</h3>
+            <ul>
+                <li>生产部署前，务必先在测试环境跑通 <code>e2e_test.ps1</code>。</li>
+                <li>如需回滚，可直接将 <code>RESULT_PUBLISH</code> 流程定义设为 <code>active=false</code>，系统将找不到启用的定义，从而阻止提交到 <code>COMPLETED</code>。</li>
+                <li>数据库中工作流相关表（<code>workflow_definition</code>、<code>workflow_node</code>、<code>workflow_instance</code>、<code>workflow_task</code>）不建议手动修改状态，除非明确了解字段含义。</li>
+            </ul>
+        </section>
+
+        <section class="card" id="idea">
+            <h2>九、IntelliJ IDEA 导入与配置</h2>
+
+            <h3>9.1 前置要求</h3>
+            <table>
+                <tr><th>软件/插件</th><th>版本/要求</th><th>说明</th></tr>
+                <tr><td>IntelliJ IDEA</td><td>2023.2 或更高（Ultimate 推荐）</td><td>Ultimate 自带 Spring/Vue 支持；Community 需手动安装插件。</td></tr>
+                <tr><td>JDK</td><td>17+</td><td>与 <code>pom.xml</code> 中 <code>java.version</code> 一致。</td></tr>
+                <tr><td>Maven</td><td>3.8+</td><td>IDEA 可 bundled，也可指定本地安装。</td></tr>
+                <tr><td>Node.js</td><td>18+</td><td>用于前端运行与类型检查。</td></tr>
+                <tr><td>Lombok 插件</td><td>启用</td><td>项目依赖 <code>org.projectlombok:lombok</code>，必须启用注解处理。</td></tr>
+            </table>
+
+            <h3>9.2 推荐插件</h3>
+            <p>打开 IDEA → <code>File → Settings → Plugins</code>，搜索并安装/启用：</p>
+            <ul>
+                <li><strong>Spring Boot</strong>（Ultimate 内置）— Spring 项目支持</li>
+                <li><strong>Vue.js</strong>（Ultimate 内置；Community 需安装）— Vue 单文件组件支持</li>
+                <li><strong>Lombok</strong> — Lombok 注解处理</li>
+                <li><strong>.env files support</strong> — 环境变量文件高亮</li>
+                <li><strong>Rainbow Brackets</strong>（可选）— 括号匹配</li>
+            </ul>
+
+            <h3>9.3 导入后端项目（backend-springboot）</h3>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <strong>打开导入向导</strong><br>
+                    选择 <code>File → Open</code>，定位到 <code>D:\AIcode\jixiao\backend-springboot</code> 目录，点击 OK。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    <strong>识别 Maven 项目</strong><br>
+                    IDEA 会自动识别 <code>pom.xml</code> 并加载 Maven 项目。若未自动加载，右键 <code>pom.xml</code> → <code>Add as Maven Project</code>。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-content">
+                    <strong>配置 JDK</strong><br>
+                    打开 <code>File → Project Structure → Project SDK</code>，选择 JDK 17。若没有，点击 <code>Add SDK → Download JDK</code> 下载 Eclipse Temurin 17。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">4</div>
+                <div class="step-content">
+                    <strong>启用 Lombok 注解处理</strong><br>
+                    进入 <code>Settings → Build, Execution, Deployment → Compiler → Annotation Processors</code>，勾选 <code>Enable annotation processing</code>。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">5</div>
+                <div class="step-content">
+                    <strong>配置数据库连接（可选，方便调试）</strong><br>
+                    打开 IDEA 右侧 Database 工具窗，点击 <code>+ → Data Source → MySQL</code>，填写本地数据库连接信息（默认库名 <code>hr_performance</code>）。
+                </div>
+            </div>
+
+            <h3>9.4 创建后端运行配置</h3>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <strong>Spring Boot 启动类</strong><br>
+                    打开 <code>src/main/java/com/hr/performance/PerformanceApplication.java</code>，点击类名左侧的绿色箭头 → <code>Run 'PerformanceApplication'</code>。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    <strong>手动创建 Maven 运行配置</strong><br>
+                    也可通过 <code>Run → Edit Configurations → + → Maven</code>，配置：
+                    <pre><code>Run: spring-boot:run
+Working directory: D:\AIcode\jixiao\backend-springboot</code></pre>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-content">
+                    <strong>确认启动</strong><br>
+                    Run 控制台应输出 <code>Started PerformanceApplication</code>，且无异常。
+                </div>
+            </div>
+
+            <h3>9.5 导入前端项目（frontend-vue）</h3>
+            <p>推荐将前端作为独立窗口或同一窗口的独立模块导入。</p>
+
+            <h4>方案 A：作为独立项目打开（推荐）</h4>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <code>File → Open</code>，选择 <code>D:\AIcode\jixiao\frontend-vue</code>，点击 OK。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    IDEA 会自动识别 <code>package.json</code>，并提示运行 <code>npm install</code>。点击运行，等待依赖安装完成。
+                </div>
+            </div>
+
+            <h4>方案 B：与后端合并为同一窗口</h4>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    在后端项目窗口中，选择 <code>File → Project Structure → Modules → + → Import Module</code>。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    选择 <code>D:\AIcode\jixiao\frontend-vue</code>，导入类型选择 <code>Create module from existing sources</code>。
+                </div>
+            </div>
+
+            <h3>9.6 创建前端运行配置</h3>
+            <div class="step">
+                <div class="step-number">1</div>
+                <div class="step-content">
+                    <strong>npm 脚本运行</strong><br>
+                    打开 <code>package.json</code>，点击 <code>scripts</code> 中 <code>dev</code> 左侧的绿色箭头 → <code>Run 'dev'</code>。
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">2</div>
+                <div class="step-content">
+                    <strong>手动创建 npm 配置</strong><br>
+                    <code>Run → Edit Configurations → + → npm</code>，配置：
+                    <pre><code>Command: run
+Scripts: dev
+Package.json: D:\AIcode\jixiao\frontend-vue\package.json</code></pre>
+                </div>
+            </div>
+            <div class="step">
+                <div class="step-number">3</div>
+                <div class="step-content">
+                    <strong>类型检查</strong><br>
+                    同样方式创建运行配置运行 <code>vue-tsc --noEmit</code>，或在 Terminal 执行：
+                    <pre><code>npx vue-tsc --noEmit</code></pre>
+                </div>
+            </div>
+
+            <h3>9.7 推荐项目视图布局</h3>
+            <p>建议在同一 IDEA 窗口中按以下结构组织：</p>
+            <pre><code>D:\AIcode\jixiao
+├── backend-springboot/      (Maven 模块)
+│   └── src/main/java/...
+├── frontend-vue/            (Node 模块)
+│   └── src/views/...
+└── workflow-engine-implementation-guide.html</code></pre>
+
+            <h3>9.8 常见问题</h3>
+            <table>
+                <tr><th>现象</th><th>原因</th><th>处理</th></tr>
+                <tr>
+                    <td>Lombok 注解报错（如找不到 getter）</td>
+                    <td>未启用 Annotation Processing</td>
+                    <td><code>Settings → Build... → Annotation Processors → Enable</code></td>
+                </tr>
+                <tr>
+                    <td>运行 Spring Boot 报端口占用</td>
+                    <td>3001 端口被占用</td>
+                    <td>查找并结束占用进程，或修改 <code>application.yml</code> 端口</td>
+                </tr>
+                <tr>
+                    <td>前端 <code>npm install</code> 失败</td>
+                    <td>Node 版本或网络问题</td>
+                    <td>确认 Node 18+；可换 npm 镜像源重试</td>
+                </tr>
+                <tr>
+                    <td>Vue 文件无语法高亮</td>
+                    <td>未启用 Vue.js 插件</td>
+                    <td>安装/启用 Vue.js 插件并重启 IDEA</td>
+                </tr>
+            </table>
+        </section>
+
+        <footer>
+            文档生成时间：2026-07-16 · 基于绩效系统工作流引擎调增版本
+        </footer>
+    </div>
+</body>
+</html>

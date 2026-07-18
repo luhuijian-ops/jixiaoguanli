@@ -1,0 +1,190 @@
+diff --git a/backend-springboot/src/main/java/com/hr/performance/service/PerformanceService.java b/backend-springboot/src/main/java/com/hr/performance/service/PerformanceService.java
+index 5c768b0b..de4e7176 100644
+--- a/backend-springboot/src/main/java/com/hr/performance/service/PerformanceService.java
++++ b/backend-springboot/src/main/java/com/hr/performance/service/PerformanceService.java
+@@ -34,6 +34,7 @@ public class PerformanceService {
+     @Autowired private ImprovementPlanRepository improvementPlanRepo;
+     @Autowired private PermissionService permissionService;
+     @Autowired private EvaluationWeightConfigRepository weightConfigRepo;
++    @Autowired private com.hr.performance.service.workflow.WorkflowEngineService workflowEngineService;
+ 
+     public ApiResponse<List<PerformanceCycle>> listCycles() {
+         return ApiResponse.ok(cycleRepo.findAll());
+@@ -82,6 +83,28 @@ public class PerformanceService {
+         if (!valid) {
+             throw new RuntimeException("非法状态流转: " + current + " -> " + status);
+         }
++
++        // REVIEWING -> COMPLETED 需要走结果发布审批流程
++        if ("REVIEWING".equals(current) && "COMPLETED".equals(status)) {
++            Map<String, Object> context = new HashMap<>();
++            context.put("cycleId", id);
++            Integer creatorEmployeeId = empRepo.findByUserId(c.getCreatedBy())
++                    .map(Employee::getId).orElse(null);
++            if (creatorEmployeeId != null) {
++                context.put("employeeId", creatorEmployeeId);
++            }
++            workflowEngineService.startInstance(
++                    "RESULT_PUBLISH",
++                    "cycle:" + id,
++                    "考核周期【" + c.getName() + "】结果发布审批",
++                    getCurrentUserId(),
++                    context
++            );
++            auditLog("START_RESULT_PUBLISH_WORKFLOW", "PERFORMANCE_CYCLE", id,
++                    "周期【" + c.getName() + "】提交结果发布审批");
++            return ApiResponse.ok(c, "已提交结果发布审批，请等待审批完成");
++        }
++
+         c.setStatus(status);
+         c = cycleRepo.save(c);
+         if ("COMPLETED".equals(status)) {
+@@ -104,16 +127,32 @@ public class PerformanceService {
+         return ApiResponse.ok(list);
+     }
+ 
++    public PerformanceGoal getGoalById(Integer id) {
++        return goalRepo.findById(id).orElse(null);
++    }
++
+     @Transactional
+     public ApiResponse<PerformanceGoal> createGoal(Map<String, Object> body) {
++        Integer cycleId = requireNumber(body.get("cycleId"), "cycleId").intValue();
++        Integer employeeId = requireNumber(body.get("employeeId"), "employeeId").intValue();
++        String title = requireString(body.get("title"), "title");
++        Double weight = requireWeight(body.get("weight"));
++
++        if (goalRepo.findByCycleIdAndEmployeeIdAndTitle(cycleId, employeeId, title).isPresent()) {
++            throw new RuntimeException("该员工当前周期已存在同名指标：" + title);
++        }
++
+         PerformanceGoal g = new PerformanceGoal();
+-        g.setCycleId(((Number) body.get("cycleId")).intValue());
+-        g.setEmployeeId(((Number) body.get("employeeId")).intValue());
+-        g.setTitle((String) body.get("title"));
++        g.setCycleId(cycleId);
++        g.setEmployeeId(employeeId);
++        g.setTitle(title);
+         g.setDescription((String) body.get("description"));
+-        g.setWeight(((Number) body.get("weight")).doubleValue());
++        g.setWeight(weight);
+         g.setTargetValue((String) body.get("targetValue"));
++        g.setSource("CUSTOM");
++        if (body.get("templateItemId") != null) g.setTemplateItemId(((Number) body.get("templateItemId")).intValue());
+         PerformanceGoal saved = goalRepo.save(g);
++        validateWeightSum(cycleId, employeeId);
+         auditLog("CREATE_GOAL", "PERFORMANCE_GOAL", saved.getId(), "创建绩效目标：" + saved.getTitle());
+         return ApiResponse.ok(saved, "创建成功");
+     }
+@@ -121,16 +160,101 @@ public class PerformanceService {
+     @Transactional
+     public ApiResponse<PerformanceGoal> updateGoal(Integer id, Map<String, Object> body) {
+         PerformanceGoal g = goalRepo.findById(id).orElseThrow(() -> new RuntimeException("目标不存在"));
++        // 不允许通过此处变更归属周期或员工
++        if (body.get("cycleId") != null || body.get("employeeId") != null) {
++            throw new RuntimeException("不允许修改目标所属周期或员工");
++        }
+         if (body.get("title") != null) g.setTitle((String) body.get("title"));
+         if (body.get("description") != null) g.setDescription((String) body.get("description"));
+-        if (body.get("weight") != null) g.setWeight(((Number) body.get("weight")).doubleValue());
++        if (body.get("weight") != null) g.setWeight(requireWeight(body.get("weight")));
++        if (body.get("targetValue") != null) g.setTargetValue((String) body.get("targetValue"));
+         if (body.get("selfScore") != null) g.setSelfScore(((Number) body.get("selfScore")).doubleValue());
+         if (body.get("managerScore") != null) g.setManagerScore(((Number) body.get("managerScore")).doubleValue());
+         PerformanceGoal saved = goalRepo.save(g);
++        validateWeightSum(g.getCycleId(), g.getEmployeeId());
+         auditLog("UPDATE_GOAL", "PERFORMANCE_GOAL", saved.getId(), "更新绩效目标：" + saved.getTitle());
+         return ApiResponse.ok(saved, "更新成功");
+     }
+ 
++    @Transactional
++    public ApiResponse<Void> deleteGoal(Integer id) {
++        PerformanceGoal g = goalRepo.findById(id).orElseThrow(() -> new RuntimeException("目标不存在"));
++        goalRepo.delete(g);
++        validateWeightSum(g.getCycleId(), g.getEmployeeId());
++        auditLog("DELETE_GOAL", "PERFORMANCE_GOAL", id, "删除绩效目标：" + g.getTitle());
++        return ApiResponse.ok(null, "删除成功");
++    }
++
++    @Transactional
++    public ApiResponse<Void> replaceCustomGoals(Integer cycleId, Integer employeeId,
++                                                 List<Map<String, Object>> items, Integer operatorId) {
++        cycleRepo.findById(cycleId).orElseThrow(() -> new RuntimeException("考核周期不存在"));
++        empRepo.findById(employeeId).orElseThrow(() -> new RuntimeException("员工不存在"));
++        List<PerformanceGoal> existingCustom = goalRepo.findByCycleIdAndEmployeeIdAndSource(cycleId, employeeId, "CUSTOM");
++        goalRepo.deleteAll(existingCustom);
++        if (items != null) {
++            for (Map<String, Object> item : items) {
++                PerformanceGoal g = new PerformanceGoal();
++                g.setCycleId(cycleId);
++                g.setEmployeeId(employeeId);
++                g.setTitle(requireString(item.get("title"), "指标标题"));
++                g.setDescription((String) item.get("description"));
++                g.setWeight(requireWeight(item.get("weight")));
++                g.setTargetValue((String) item.get("targetValue"));
++                g.setSource("CUSTOM");
++                goalRepo.save(g);
++            }
++        }
++        validateWeightSum(cycleId, employeeId);
++        auditLog("REPLACE_CUSTOM_GOALS", "PERFORMANCE_GOAL", employeeId,
++                "批量替换自定义指标，cycleId=" + cycleId + "，operatorId=" + operatorId);
++        return ApiResponse.ok(null, "保存成功");
++    }
++
++    private void validateWeightSum(Integer cycleId, Integer employeeId) {
++        List<PerformanceGoal> goals = goalRepo.findByCycleIdAndEmployeeId(cycleId, employeeId);
++        if (goals.isEmpty()) {
++            return;
++        }
++        double sum = goals.stream()
++                .mapToDouble(g -> g.getWeight() != null ? g.getWeight() : 0)
++                .sum();
++        if (Math.abs(sum - 100.0) > 0.001) {
++            throw new RuntimeException("该员工当前周期指标权重之和必须为 100，当前为 " + sum);
++        }
++    }
++
++    private Number requireNumber(Object value, String fieldName) {
++        if (value == null) {
++            throw new RuntimeException(fieldName + " 不能为空");
++        }
++        if (!(value instanceof Number)) {
++            throw new RuntimeException(fieldName + " 必须是数字");
++        }
++        return (Number) value;
++    }
++
++    private String requireString(Object value, String fieldName) {
++        if (value == null || ((String) value).isBlank()) {
++            throw new RuntimeException(fieldName + " 不能为空");
++        }
++        return (String) value;
++    }
++
++    private Double requireWeight(Object value) {
++        if (value == null) {
++            throw new RuntimeException("权重不能为空");
++        }
++        if (!(value instanceof Number)) {
++            throw new RuntimeException("权重必须是数字");
++        }
++        double weight = ((Number) value).doubleValue();
++        if (weight < 0 || weight > 100) {
++            throw new RuntimeException("权重必须在 0-100 之间");
++        }
++        return weight;
++    }
++
+     public ApiResponse<List<Evaluation>> listEvaluations(Integer cycleId, Integer evaluateeId, Integer evaluatorId) {
+         List<Evaluation> list;
+         if (cycleId != null) list = evalRepo.findByCycleId(cycleId);
+@@ -377,7 +501,7 @@ public class PerformanceService {
+ 
+     // ========== 结果计算 ==========
+ 
+-    private void calculateResults(Integer cycleId) {
++    public void calculateResults(Integer cycleId) {
+         EvaluationWeightConfig weights = loadWeightConfig(cycleId);
+ 
+         List<PerformanceGoal> goals = goalRepo.findByCycleId(cycleId);

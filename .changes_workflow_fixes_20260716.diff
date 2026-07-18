@@ -1,0 +1,238 @@
+diff --git a/frontend-vue/src/views/PerformancePage.vue b/frontend-vue/src/views/PerformancePage.vue
+index c50b704a..2219bd1e 100644
+--- a/frontend-vue/src/views/PerformancePage.vue
++++ b/frontend-vue/src/views/PerformancePage.vue
+@@ -11,25 +11,31 @@
+           <el-table-column label="状态" width="100"><template #default="{row}"><el-tag>{{ row.status }}</el-tag></template></el-table-column>
+           <el-table-column label="操作" width="200">
+             <template #default="{row}">
+-              <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="updateStatus(row.id, 'ACTIVE')">启动</el-button>
+-              <el-button v-if="row.status === 'ACTIVE'" link type="warning" @click="updateStatus(row.id, 'REVIEWING')">开始评审</el-button>
+-              <el-button v-if="row.status === 'REVIEWING'" link type="success" @click="updateStatus(row.id, 'COMPLETED')">结束考核</el-button>
+-              <el-button v-if="row.status === 'COMPLETED'" link type="info" @click="updateStatus(row.id, 'CLOSED')">关闭</el-button>
++              <el-button v-if="row.status === 'DRAFT'" link type="primary" :loading="updatingIds.has(row.id)" :disabled="updatingIds.has(row.id)" @click="updateStatus(row.id, 'ACTIVE')">启动</el-button>
++              <el-button v-if="row.status === 'ACTIVE'" link type="warning" :loading="updatingIds.has(row.id)" :disabled="updatingIds.has(row.id)" @click="updateStatus(row.id, 'REVIEWING')">开始评审</el-button>
++              <el-button v-if="row.status === 'REVIEWING'" link type="success" :loading="updatingIds.has(row.id)" :disabled="updatingIds.has(row.id)" @click="updateStatus(row.id, 'COMPLETED')">结束考核</el-button>
++              <el-button v-if="row.status === 'COMPLETED'" link type="info" :loading="updatingIds.has(row.id)" :disabled="updatingIds.has(row.id)" @click="updateStatus(row.id, 'CLOSED')">关闭</el-button>
+             </template>
+           </el-table-column>
+         </el-table>
+       </el-tab-pane>
+       <el-tab-pane label="绩效目标" name="goals">
+-        <div style="margin-bottom:16px">
+-          <el-select v-model="selectedCycle" placeholder="筛选周期" clearable style="width:200px;margin-right:8px">
++        <div style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
++          <el-select v-model="selectedCycle" placeholder="筛选周期" clearable style="width:200px">
+             <el-option v-for="c in cycles" :key="c.id" :label="c.name" :value="c.id" />
+           </el-select>
+-          <el-button type="primary" @click="goalDialog = true">添加目标</el-button>
++          <el-select v-model="selectedEmployee" placeholder="选择员工" clearable filterable style="width:220px">
++            <el-option v-for="e in employees" :key="e.id" :label="(e.user?.name || '-') + ' (' + e.employeeNo + ')'" :value="e.id" />
++          </el-select>
++          <el-button type="primary" @click="openGoalDialog()" :disabled="!selectedEmployee || !selectedCycle">添加目标</el-button>
+           <el-button @click="fetchRiskGoals">查看风险预警</el-button>
+         </div>
++        <el-alert v-if="selectedEmployee && selectedCycle" :title="weightTip" :type="weightSum === 100 ? 'success' : 'warning'" :closable="false" style="margin-bottom:12px" />
+         <el-table :data="goals" stripe>
+           <el-table-column prop="title" label="目标" width="180" />
+-          <el-table-column label="员工" width="100"><template #default="{row}">{{ row.employee?.user?.name }}</template></el-table-column>
++          <el-table-column label="员工" width="120"><template #default="{row}">{{ row.employee?.user?.name }}</template></el-table-column>
++          <el-table-column label="来源" width="90"><template #default="{row}"><el-tag size="small" :type="row.source === 'CUSTOM' ? 'success' : 'info'">{{ row.source === 'CUSTOM' ? '自定义' : '模板' }}</el-tag></template></el-table-column>
++          <el-table-column prop="targetValue" label="目标值" width="120" />
+           <el-table-column prop="weight" label="权重" width="80" />
+           <el-table-column label="进展" width="120"
+             ><template #default="{row}">
+@@ -38,9 +44,13 @@
+           >
+           <el-table-column prop="selfScore" label="自评分" width="80" />
+           <el-table-column prop="managerScore" label="上级评分" width="80" />
+-          <el-table-column label="操作" width="120"
++          <el-table-column label="操作" width="150"
+             ><template #default="{row}">
+               <el-button link type="primary" @click="openProgressDialog(row)">更新进展</el-button>
++              <el-button link type="primary" @click="openGoalDialog(row)">编辑</el-button>
++              <el-popconfirm title="确定删除该指标?" @confirm="handleDeleteGoal(row.id)">
++                <template #reference><el-button link type="danger">删除</el-button></template>
++              </el-popconfirm>
+             </template></el-table-column
+           >
+         </el-table>
+@@ -78,12 +88,14 @@
+       <template #footer><el-button @click="cycleDialog = false">取消</el-button><el-button type="primary" @click="submitCycle">确定</el-button></template>
+     </el-dialog>
+ 
+-    <el-dialog title="添加绩效目标" v-model="goalDialog" width="600">
++    <el-dialog :title="editingGoal ? '编辑绩效目标' : '添加绩效目标'" v-model="goalDialog" width="600">
+       <el-form :model="goalForm">
+-        <el-form-item label="考核周期"><el-select v-model="goalForm.cycleId"><el-option v-for="c in cycles" :key="c.id" :label="c.name" :value="c.id" /></el-select></el-form-item>
+-        <el-form-item label="员工ID"><el-input-number v-model="goalForm.employeeId" style="width:100%" /></el-form-item>
++        <el-form-item label="考核周期"><el-select v-model="goalForm.cycleId" disabled style="width:100%"><el-option v-for="c in cycles" :key="c.id" :label="c.name" :value="c.id" /></el-select></el-form-item>
++        <el-form-item label="员工"><el-select v-model="goalForm.employeeId" filterable style="width:100%" :disabled="!!editingGoal"><el-option v-for="e in employees" :key="e.id" :label="(e.user?.name || '-') + ' (' + e.employeeNo + ')'" :value="e.id" /></el-select></el-form-item>
+         <el-form-item label="标题"><el-input v-model="goalForm.title" /></el-form-item>
+-        <el-form-item label="权重"><el-input-number v-model="goalForm.weight" :min="0" :max="100" style="width:100%" /></el-form-item>
++        <el-form-item label="说明"><el-input v-model="goalForm.description" type="textarea" /></el-form-item>
++        <el-form-item label="目标值"><el-input v-model="goalForm.targetValue" /></el-form-item>
++        <el-form-item label="权重(0-100)"><el-input-number v-model="goalForm.weight" :min="0" :max="100" style="width:100%" /></el-form-item>
+       </el-form>
+       <template #footer><el-button @click="goalDialog = false">取消</el-button><el-button type="primary" @click="submitGoal">确定</el-button></template>
+     </el-dialog>
+@@ -91,21 +103,30 @@
+ </template>
+ 
+ <script setup lang="ts">
+-import { ref, onMounted, watch } from 'vue'
++import { ref, onMounted, watch, computed } from 'vue'
++import { useRoute } from 'vue-router'
+ import { ElMessage } from 'element-plus'
+ import api from '../api/request'
+ 
++const route = useRoute()
+ const activeTab = ref('cycles')
+ const cycles = ref<any[]>([])
+ const goals = ref<any[]>([])
+ const riskGoals = ref<any[]>([])
++const employees = ref<any[]>([])
+ const selectedCycle = ref<number | undefined>()
++const selectedEmployee = ref<number | undefined>()
+ const cycleDialog = ref(false)
+ const goalDialog = ref(false)
+ const progressDialog = ref(false)
+ const cycleForm = ref<any>({})
+-const goalForm = ref<any>({})
++const goalForm = ref<any>({ source: 'CUSTOM' })
+ const progressForm = ref<any>({})
++const editingGoal = ref<any>(null)
++const updatingIds = ref<Set<number>>(new Set())
++
++const weightSum = computed(() => goals.value.reduce((sum, g) => sum + (Number(g.weight) || 0), 0))
++const weightTip = computed(() => `当前权重合计：${weightSum.value.toFixed(2)}%${weightSum.value === 100 ? '（已满足）' : '（需要等于 100%）'}`)
+ 
+ async function fetchCycles() {
+   try {
+@@ -116,13 +137,22 @@ async function fetchCycles() {
+     // 响应拦截器已统一提示
+   }
+ }
++async function fetchEmployees() {
++  try {
++    const res: any = await api.get('/employees', { params: { page: 1, pageSize: 1000 } })
++    if (res.success) employees.value = res.data.list
++    else ElMessage.error(res.error || '获取员工列表失败')
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
++}
+ async function fetchGoals() {
+   try {
+-    const params = selectedCycle.value ? { cycleId: selectedCycle.value } : {}
++    const params: any = {}
++    if (selectedCycle.value) params.cycleId = selectedCycle.value
++    if (selectedEmployee.value) params.employeeId = selectedEmployee.value
+     const res: any = await api.get('/goals', { params })
+     if (res.success) goals.value = res.data
+     else ElMessage.error(res.error || '获取绩效目标失败')
+-  } catch (e: any) {}
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
+ }
+ async function fetchRiskGoals() {
+   try {
+@@ -133,16 +163,31 @@ async function fetchRiskGoals() {
+     } else {
+       ElMessage.error(res.error || '获取风险预警失败')
+     }
+-  } catch (e: any) {}
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
+ }
+-onMounted(() => { fetchCycles(); fetchGoals() })
+-watch(selectedCycle, fetchGoals)
++onMounted(() => {
++  fetchCycles()
++  fetchEmployees()
++  if (route.query.tab) activeTab.value = route.query.tab as string
++  if (route.query.cycleId) selectedCycle.value = Number(route.query.cycleId)
++  if (route.query.employeeId) selectedEmployee.value = Number(route.query.employeeId)
++  fetchGoals()
++})
++watch([selectedCycle, selectedEmployee], fetchGoals)
+ 
+ function openProgressDialog(row: any) {
+   progressForm.value = { id: row.id, progress: row.progress || 0, actualValue: row.actualValue || '' }
+   progressDialog.value = true
+ }
+ 
++function openGoalDialog(row?: any) {
++  editingGoal.value = row || null
++  goalForm.value = row
++    ? { ...row }
++    : { cycleId: selectedCycle.value, employeeId: selectedEmployee.value, source: 'CUSTOM', title: '', description: '', targetValue: '', weight: 0 }
++  goalDialog.value = true
++}
++
+ async function submitProgress() {
+   try {
+     const res: any = await api.patch(`/goals/${progressForm.value.id}/progress`, { progress: progressForm.value.progress, actualValue: progressForm.value.actualValue })
+@@ -153,7 +198,7 @@ async function submitProgress() {
+     } else {
+       ElMessage.error(res.error || '进展更新失败')
+     }
+-  } catch (e: any) {}
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
+ }
+ 
+ async function submitCycle() {
+@@ -168,22 +213,42 @@ async function submitCycle() {
+     } else {
+       ElMessage.error(res.error || '创建失败')
+     }
+-  } catch (e: any) {}
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
+ }
+ async function submitGoal() {
+   try {
+-    const res: any = await api.post('/goals', goalForm.value)
++    if (!goalForm.value.title || goalForm.value.weight === undefined || goalForm.value.weight === null) {
++      ElMessage.error('请填写标题和权重')
++      return
++    }
++    const url = editingGoal.value ? `/goals/${editingGoal.value.id}` : '/goals'
++    const method = editingGoal.value ? 'put' : 'post'
++    const res: any = await (api as any)[method](url, goalForm.value)
+     if (res.success) {
+-      ElMessage.success('创建成功')
++      ElMessage.success(editingGoal.value ? '更新成功' : '创建成功')
+       goalDialog.value = false
+-      goalForm.value = {}
++      goalForm.value = { source: 'CUSTOM' }
++      editingGoal.value = null
+       fetchGoals()
+     } else {
+-      ElMessage.error(res.error || '创建失败')
++      ElMessage.error(res.error || (editingGoal.value ? '更新失败' : '创建失败'))
++    }
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
++}
++async function handleDeleteGoal(id: number) {
++  try {
++    const res: any = await api.delete(`/goals/${id}`)
++    if (res.success) {
++      ElMessage.success('删除成功')
++      fetchGoals()
++    } else {
++      ElMessage.error(res.error || '删除失败')
+     }
+-  } catch (e: any) {}
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
+ }
+ async function updateStatus(id: number, status: string) {
++  if (updatingIds.value.has(id)) return
++  updatingIds.value.add(id)
+   try {
+     const res: any = await api.patch(`/cycles/${id}/status`, { status })
+     if (res.success) {
+@@ -192,6 +257,7 @@ async function updateStatus(id: number, status: string) {
+     } else {
+       ElMessage.error(res.error || '状态更新失败')
+     }
+-  } catch (e: any) {}
++  } catch (e: any) { ElMessage.error(e?.message || '操作失败') }
++  finally { updatingIds.value.delete(id) }
+ }
+ </script>

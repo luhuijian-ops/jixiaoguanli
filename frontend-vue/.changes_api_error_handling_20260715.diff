@@ -1,0 +1,196 @@
+diff --git a/frontend-vue/src/views/InterviewPage.vue b/frontend-vue/src/views/InterviewPage.vue
+index cc03662a..2b633c09 100644
+--- a/frontend-vue/src/views/InterviewPage.vue
++++ b/frontend-vue/src/views/InterviewPage.vue
+@@ -81,9 +81,18 @@ function isSelf(row: any) {
+ 
+ async function fetchData() {
+   loading.value = true
+-  const res: any = await api.get('/interviews')
+-  interviews.value = res.data
+-  loading.value = false
++  try {
++    const res: any = await api.get('/interviews')
++    if (res.success) {
++      interviews.value = res.data
++    } else {
++      ElMessage.error(res.error || '加载失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  } finally {
++    loading.value = false
++  }
+ }
+ 
+ onMounted(fetchData)
+@@ -113,14 +122,20 @@ function openSignDialog(row: any) {
+ }
+ 
+ async function submit() {
+-  if (isEdit.value) {
+-    await api.put(`/interviews/${current.value.id}`, form.value)
+-  } else {
+-    await api.post('/interviews', form.value)
++  try {
++    const res: any = isEdit.value
++      ? await api.put(`/interviews/${current.value.id}`, form.value)
++      : await api.post('/interviews', form.value)
++    if (res.success) {
++      ElMessage.success('保存成功')
++      dialogVisible.value = false
++      fetchData()
++    } else {
++      ElMessage.error(res.error || '操作失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
+   }
+-  ElMessage.success('保存成功')
+-  dialogVisible.value = false
+-  fetchData()
+ }
+ 
+ async function submitSign() {
+@@ -128,9 +143,17 @@ async function submitSign() {
+     ElMessage.error('请输入姓名')
+     return
+   }
+-  await api.post(`/interviews/${current.value.id}/sign`, { signature: signature.value })
+-  ElMessage.success('签字确认成功')
+-  signVisible.value = false
+-  fetchData()
++  try {
++    const res: any = await api.post(`/interviews/${current.value.id}/sign`, { signature: signature.value })
++    if (res.success) {
++      ElMessage.success('签字确认成功')
++      signVisible.value = false
++      fetchData()
++    } else {
++      ElMessage.error(res.error || '操作失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ </script>
+diff --git a/frontend-vue/src/views/KpiTemplateList.vue b/frontend-vue/src/views/KpiTemplateList.vue
+index a0c69bd3..e50b7238 100644
+--- a/frontend-vue/src/views/KpiTemplateList.vue
++++ b/frontend-vue/src/views/KpiTemplateList.vue
+@@ -45,23 +45,47 @@ const dialogVisible = ref(false)
+ const form = ref<any>({})
+ 
+ async function fetchData() {
+-  const res: any = await api.get('/kpi-templates')
+-  templates.value = res.data
++  try {
++    const res: any = await api.get('/kpi-templates')
++    if (res.success) {
++      templates.value = res.data
++    } else {
++      ElMessage.error(res.error || '加载失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ 
+ onMounted(fetchData)
+ 
+ async function submit() {
+-  await api.post('/kpi-templates', form.value)
+-  ElMessage.success('创建成功')
+-  dialogVisible.value = false
+-  form.value = {}
+-  fetchData()
++  try {
++    const res: any = await api.post('/kpi-templates', form.value)
++    if (res.success) {
++      ElMessage.success('创建成功')
++      dialogVisible.value = false
++      form.value = {}
++      fetchData()
++    } else {
++      ElMessage.error(res.error || '操作失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ 
+ async function handleDelete(id: number) {
+-  await api.delete(`/kpi-templates/${id}`)
+-  ElMessage.success('删除成功')
+-  fetchData()
++  try {
++    const res: any = await api.delete(`/kpi-templates/${id}`)
++    if (res.success) {
++      ElMessage.success('删除成功')
++      fetchData()
++    } else {
++      ElMessage.error(res.error || '删除失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ </script>
+diff --git a/frontend-vue/src/views/NotificationCenter.vue b/frontend-vue/src/views/NotificationCenter.vue
+index 4aac01de..7ad8d2d5 100644
+--- a/frontend-vue/src/views/NotificationCenter.vue
++++ b/frontend-vue/src/views/NotificationCenter.vue
+@@ -27,21 +27,45 @@ import api from '../api/request'
+ const notifications = ref<any[]>([])
+ 
+ async function fetchData() {
+-  const res: any = await api.get('/notifications')
+-  notifications.value = res.data
++  try {
++    const res: any = await api.get('/notifications')
++    if (res.success) {
++      notifications.value = res.data
++    } else {
++      ElMessage.error(res.error || '加载失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ 
+ onMounted(fetchData)
+ 
+ async function markRead(id: number) {
+-  await api.patch(`/notifications/${id}/read`)
+-  ElMessage.success('已标记为已读')
+-  fetchData()
++  try {
++    const res: any = await api.patch(`/notifications/${id}/read`)
++    if (res.success) {
++      ElMessage.success('已标记为已读')
++      fetchData()
++    } else {
++      ElMessage.error(res.error || '操作失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ 
+ async function markAllRead() {
+-  await api.patch('/notifications/read-all')
+-  ElMessage.success('全部已读')
+-  fetchData()
++  try {
++    const res: any = await api.patch('/notifications/read-all')
++    if (res.success) {
++      ElMessage.success('全部已读')
++      fetchData()
++    } else {
++      ElMessage.error(res.error || '操作失败')
++    }
++  } catch (e: any) {
++    // api interceptor already shows HTTP errors; do nothing
++  }
+ }
+ </script>

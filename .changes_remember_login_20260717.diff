@@ -1,0 +1,79 @@
+warning: in the working copy of 'frontend-vue/src/stores/auth.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend-vue/src/views/Login.vue', LF will be replaced by CRLF the next time Git touches it
+diff --git a/frontend-vue/src/stores/auth.ts b/frontend-vue/src/stores/auth.ts
+index 3fed3003..e50da7e6 100644
+--- a/frontend-vue/src/stores/auth.ts
++++ b/frontend-vue/src/stores/auth.ts
+@@ -47,6 +47,8 @@ export const useAuthStore = defineStore('auth', () => {
+     token.value = ''
+     user.value = null
+     localStorage.removeItem('token')
++    localStorage.removeItem('remember_login')
++    localStorage.removeItem('saved_email')
+     delete api.defaults.headers.Authorization
+   }
+ 
+diff --git a/frontend-vue/src/views/Login.vue b/frontend-vue/src/views/Login.vue
+index 18cb9802..b55133d6 100644
+--- a/frontend-vue/src/views/Login.vue
++++ b/frontend-vue/src/views/Login.vue
+@@ -11,6 +11,9 @@
+             <el-form-item>
+               <el-input v-model="loginForm.password" type="password" placeholder="密码" prefix-icon="Lock" show-password />
+             </el-form-item>
++            <el-form-item>
++              <el-checkbox v-model="remember">记住账号</el-checkbox>
++            </el-form-item>
+             <el-form-item>
+               <el-button type="primary" @click="onLogin" :loading="loading" style="width:100%">登录</el-button>
+             </el-form-item>
+@@ -38,7 +41,7 @@
+ </template>
+ 
+ <script setup lang="ts">
+-import { ref } from 'vue'
++import { ref, onMounted, watch } from 'vue'
+ import { useRouter } from 'vue-router'
+ import { ElMessage } from 'element-plus'
+ import { useAuthStore } from '../stores/auth'
+@@ -50,11 +53,40 @@ const loading = ref(false)
+ 
+ const loginForm = ref({ email: '', password: '' })
+ const regForm = ref({ email: '', password: '', name: '' })
++const remember = ref(false)
++
++watch(remember, (val) => {
++  if (!val) {
++    localStorage.removeItem(REMEMBER_KEY)
++    localStorage.removeItem(SAVED_EMAIL_KEY)
++  }
++})
++
++const REMEMBER_KEY = 'remember_login'
++const SAVED_EMAIL_KEY = 'saved_email'
++
++onMounted(() => {
++  if (localStorage.getItem(REMEMBER_KEY) === 'true') {
++    remember.value = true
++    loginForm.value.email = localStorage.getItem(SAVED_EMAIL_KEY) || ''
++  }
++})
++
++function saveCredentials() {
++  if (remember.value) {
++    localStorage.setItem(REMEMBER_KEY, 'true')
++    localStorage.setItem(SAVED_EMAIL_KEY, loginForm.value.email)
++  } else {
++    localStorage.removeItem(REMEMBER_KEY)
++    localStorage.removeItem(SAVED_EMAIL_KEY)
++  }
++}
+ 
+ async function onLogin() {
+   loading.value = true
+   try {
+     await auth.login(loginForm.value.email, loginForm.value.password)
++    saveCredentials()
+     ElMessage.success('登录成功')
+     router.push('/')
+   } finally { loading.value = false }
